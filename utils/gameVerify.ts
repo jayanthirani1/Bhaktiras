@@ -17,6 +17,7 @@ import { DEFAULT_CONNECTIONS_PUZZLES } from '~/data/connectionsPuzzles'
 import { DEFAULT_MINI_CROSSWORD } from '~/data/miniCrossword'
 import { onePercentPackForDate, withShuffledOptions, type OnePercentPack } from '~/data/onePercentClub'
 import { getRasRaniPuzzleForDate, inferRasRaniDifficulty, type RasRaniDifficulty, type RasRaniPuzzle } from '~/data/rasRaniPuzzles'
+import { judgeSagarGuess, pickSagarDive, scoreSagarDive } from '~/utils/bhaktiSagar'
 import { cellKey, layoutAnyCrossword } from '~/utils/crosswordLayout'
 import { createFittedDailyCrossword, gameTargetsForAnswer, mergeGameWords, normalizeGameWord } from '~/utils/gameWordBank'
 import { isPuzzleSolved, type CellState } from '~/utils/rasRani'
@@ -34,7 +35,7 @@ export type PlainDoc = { id: string; data: Record<string, unknown> }
  * starts on the first letter, and a guess is five letters and Enter, so a
  * player who opens with the answer can genuinely finish in about a second.
  */
-export const MIN_PLAY_MS = { wordle: 1_000, connections: 5_000, 'mini-crossword': 5_000, 'one-percent': 3_000, 'ras-rani': 5_000, 'surya-chandra': 5_000 } as const
+export const MIN_PLAY_MS = { wordle: 1_000, connections: 5_000, 'mini-crossword': 5_000, 'one-percent': 3_000, 'ras-rani': 5_000, 'surya-chandra': 5_000, 'bhakti-sagar': 5_000 } as const
 
 // ---------------------------------------------------------------------------
 // Pickers: today's puzzle from the built-in banks and any admin overrides.
@@ -228,4 +229,19 @@ export function replaySuryaChandra(puzzle: TangoPuzzle, board: unknown) {
   }
   if (!boardIsSolved(grid, puzzle.links)) throw new PlayRejected('The board is not solved.')
   return {}
+}
+
+/** The answer locked in for each prompt, '' where the clock ran out. */
+export function replayBhaktiSagar(dateId: string, answers: unknown) {
+  const prompts = pickSagarDive(dateId)
+  const given = list(answers, 'answers', prompts.length).map(answer => String(answer ?? '').trim().slice(0, 80))
+  if (given.length !== prompts.length) throw new PlayRejected('The dive is not finished.')
+  if (given.some((answer, i) => answer && judgeSagarGuess(prompts[i]!, answer).status !== 'hit')) {
+    throw new PlayRejected('Those answers are not from today’s dive.')
+  }
+  const results = scoreSagarDive(prompts, given)
+  return {
+    score: results.reduce((sum, result) => sum + result.points, 0),
+    garbhagruh: results.filter(result => result.tier === 'garbhagruh').length
+  }
 }

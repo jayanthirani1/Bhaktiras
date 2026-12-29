@@ -26,6 +26,7 @@ const PATHS = [
   '/play/one-percent',
   '/play/surya-chandra',
   '/play/ras-rani',
+  '/play/bhakti-sagar',
   '/play/achievements',
   '/play/streaks',
   '/privacy',

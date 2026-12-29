@@ -1,12 +1,10 @@
 <template>
   <div class="mt-12">
     <h3 class="text-lg font-bold text-[hsl(var(--primary))] mb-1">
-      {{ allTime ? (showAll ? 'All-time scores' : 'All-time top 10') : 'Today’s top 10' }}
+      Today’s top 10
     </h3>
     <p class="text-sm text-[hsl(var(--muted-foreground))] mb-1">
-      <template v-if="showAll">Every player’s highest score.</template>
-      <template v-else-if="allTime">Best scores ever. Anyone can view.</template>
-      <template v-else>Resets every day ({{ dateLabel }}). Anyone can view.</template>
+      Resets every day ({{ dateLabel }}). Anyone can view.
     </p>
     <p v-if="rulesText" class="text-sm text-[hsl(var(--muted-foreground))] mb-3">
       {{ rulesText }}
@@ -38,22 +36,12 @@
                 {{ row.entry.userName }}
               </NuxtLink>
               <span v-else class="truncate">{{ row.entry.userName }}</span>
-              <span
-                v-if="row.mostTulsi"
-                class="shrink-0 text-base leading-none"
-                :aria-label="`Most tulsi leaves, ${row.entry.tulsi}`"
-                title="Most tulsi leaves"
-              >🌿</span>
               <IconCrown
                 v-for="(label, index) in row.crownLabels"
                 :key="`${row.entry.id}-crown-${index}`"
                 class="crown-sparkle h-3.5 w-3.5 shrink-0 text-amber-600"
                 :aria-label="label"
               />
-              <span
-                v-if="badge?.(row.entry)"
-                class="shrink-0 rounded-full bg-amber-100 px-1.5 py-px text-[10px] font-semibold leading-tight text-amber-900"
-              >{{ badge(row.entry) }}</span>
               <span v-if="row.mine" class="shrink-0 text-xs font-semibold text-[hsl(var(--golden-900))]">you</span>
             </span>
             <p
@@ -70,7 +58,7 @@
         v-if="entries.length === 0"
         class="px-4 py-6 text-center text-[hsl(var(--muted-foreground))] text-sm"
       >
-        {{ allTime ? 'No scores yet. Play and sign in to appear here!' : 'No scores yet today. Play and sign in to appear here!' }}
+        No scores yet today. Play and sign in to appear here!
       </li>
     </ul>
   </div>
@@ -100,7 +88,6 @@ type LeaderboardRow = {
   userId?: string
   userName: string
   score?: number
-  tulsi?: number
   guesses?: number
   timeMs?: number
   detail?: string
@@ -110,18 +97,11 @@ const props = defineProps<{
   entries: LeaderboardRow[]
   loading?: boolean
   dateId?: string
-  allTime?: boolean
-  /** List every player instead of the top 10. */
-  showAll?: boolean
-  /** Mark whoever has collected the most tulsi, instead of a score crown. */
-  markMostTulsi?: boolean
   currentUserId?: string
   formatScore?: (entry: LeaderboardRow) => string
   game?: GameLeaderboardId
   /** Override the default ranking blurb for this game. */
   rules?: string
-  /** A short tag after the player’s name, such as the furthest scene reached. */
-  badge?: (entry: LeaderboardRow) => string | undefined
 }>()
 
 const achievements = useAchievements()
@@ -141,7 +121,7 @@ const rulesText = computed(() => {
 /** Crown titles held by each user for this game (order follows CROWN_DEFINITIONS). */
 const crownsByUserId = computed(() => {
   const map = new Map<string, string[]>()
-  if (!props.game || props.markMostTulsi) return map
+  if (!props.game) return map
   const crownGame = CROWN_GAME_ALIASES[props.game] || props.game
   const defs = CROWN_DEFINITIONS.filter(def => def.game === crownGame)
   for (const def of defs) {
@@ -164,6 +144,7 @@ function shortCrownLabel(id: string, title: string) {
     .replace(/\s+Connections$/i, '')
     .replace(/\s+1% Club$/i, '')
     .replace(/\s+Surya Chandra$/i, '')
+    .replace(/\s+Bhakti Sagar$/i, '')
     .trim()
   return trimmed || crownTitle(id)
 }
@@ -173,27 +154,16 @@ function crownsFor(userId?: string) {
   return crownsByUserId.value.get(userId) || []
 }
 
-const mostTulsi = computed(() => {
-  if (!props.markMostTulsi) return 0
-  return (props.entries || []).reduce((best, entry) => Math.max(best, entry.tulsi || 0), 0)
-})
-
-function holdsMostTulsi(entry: LeaderboardRow) {
-  return mostTulsi.value > 0 && (entry.tulsi || 0) === mostTulsi.value
-}
-
 const visibleRows = computed(() => {
   const list = props.entries || []
-  const ranked = props.showAll ? list : list.slice(0, LEADERBOARD_TOP)
-  const top = ranked.map((entry, idx) => ({
+  const top = list.slice(0, LEADERBOARD_TOP).map((entry, idx) => ({
     entry,
     rank: idx + 1,
     mine: !!props.currentUserId && entry.userId === props.currentUserId,
     crownLabels: crownsFor(entry.userId),
-    mostTulsi: holdsMostTulsi(entry),
     profilePath: devoteeProfilePath(entry.userId)
   }))
-  if (props.showAll || !props.currentUserId) return top
+  if (!props.currentUserId) return top
   if (top.some(r => r.mine)) return top
   const idx = list.findIndex(e => e.userId === props.currentUserId)
   if (idx < 0) return top
@@ -203,7 +173,6 @@ const visibleRows = computed(() => {
     rank: idx + 1,
     mine: true,
     crownLabels: crownsFor(entry.userId),
-    mostTulsi: holdsMostTulsi(entry),
     profilePath: devoteeProfilePath(entry.userId)
   }]
 })

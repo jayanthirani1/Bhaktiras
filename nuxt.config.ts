@@ -45,6 +45,8 @@ export default defineNuxtConfig({
    */
   routeRules: {
     '/documents': { redirect: { to: '/nitya-niyams', statusCode: 301 } },
+    // Lanka Leap was replaced by Bhakti Sagar. Old links and notifications still point here.
+    '/play/lanka-leap/**': { redirect: { to: '/play/bhakti-sagar', statusCode: 301 } },
     '/**': {
       headers: {
         'X-Content-Type-Options': 'nosniff',

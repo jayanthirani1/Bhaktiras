@@ -3,10 +3,9 @@
  * no files to load. One audio context is shared by the whole app, and it is
  * unlocked by the first tap anywhere, because mobile browsers keep audio
  * suspended until a gesture. The sounds are soft on purpose: most players have
- * the Hanuman Chalisa or their own music on.
+ * kirtans or their own music on.
  *
- * Mute is one site-wide setting (`GameSoundToggle`). Lanka Leap passes its own
- * ref, since its speaker button mutes the Chalisa too.
+ * Mute is one site-wide setting (`GameSoundToggle`).
  */
 export type GameSound =
   | 'tap'
@@ -16,14 +15,10 @@ export type GameSound =
   | 'hint'
   | 'solve'
   | 'lose'
-  | 'leap'
-  | 'tulsi'
-  | 'power'
-  | 'shield-break'
-  | 'shave'
-  | 'scene'
-  | 'ayodhya'
-  | 'dead'
+  | 'splash'
+  | 'depth'
+  | 'garbhagruh'
+  | 'temple-bell'
 
 const MUTED_KEY = 'bhaktiras:game-sound-muted'
 
@@ -98,7 +93,8 @@ function bell(freq: number, start: number, gain: number, length = 1.4) {
   tone(freq * 5.4, start, length * 0.25, gain * 0.15)
 }
 
-function render(sound: GameSound) {
+/** `step` climbs the scale for sounds that repeat, such as each line passed in Bhakti Sagar. */
+function render(sound: GameSound, step = 0) {
   if (!ctx) return
   const t = ctx.currentTime + 0.005
   if (sound === 'tap') tone(880, t, 0.05, 0.025)
@@ -117,58 +113,44 @@ function render(sound: GameSound) {
   } else if (sound === 'lose') {
     tone(392, t, 0.3, 0.06, 'triangle')
     tone(262, t + 0.18, 0.5, 0.06, 'triangle')
-  } else if (sound === 'leap') hiss(t, 0.16, 0.05, 700, 2200)
-  else if (sound === 'tulsi') {
-    tone(1568, t, 0.22, 0.07)
-    tone(2093, t + 0.05, 0.28, 0.05)
-  } else if (sound === 'power') {
-    bell(784, t, 0.09)
-    bell(988, t + 0.09, 0.08)
-    bell(1175, t + 0.18, 0.08)
-  } else if (sound === 'shield-break') {
-    tone(180, t, 0.25, 0.14, 'triangle', 70)
-    hiss(t, 0.2, 0.08, 3000, 600)
-  } else if (sound === 'shave') {
-    tone(2637, t, 0.12, 0.04)
-    tone(3136, t + 0.04, 0.14, 0.035)
-  } else if (sound === 'scene') {
-    bell(196, t, 0.16, 2.4)
-    bell(392, t + 0.02, 0.06, 1.6)
-  } else if (sound === 'ayodhya') {
+  } else if (sound === 'splash') {
+    hiss(t, 0.45, 0.1, 2400, 300)
+    tone(180, t + 0.04, 0.4, 0.07, 'sine', 70)
+  } else if (sound === 'depth') {
+    bell([294, 330, 392, 440, 523, 587][Math.min(step, 5)]!, t, 0.07, 1)
+  } else if (sound === 'garbhagruh') {
     ;[523, 659, 784, 1047, 1319].forEach((f, i) => bell(f, t + i * 0.14, 0.09, 1.8))
     bell(262, t, 0.14, 3)
-  } else if (sound === 'dead') {
-    tone(220, t, 0.45, 0.12, 'triangle', 90)
-    hiss(t, 0.3, 0.06, 900, 200)
+  } else if (sound === 'temple-bell') {
+    bell(392, t, 0.13, 2.4)
+    bell(784, t + 0.02, 0.04, 1.2)
   }
 }
 
-export function useGameSound(mutedOverride?: Ref<boolean>) {
-  const shared = useState('game-sound-muted', () => false)
-  const muted = mutedOverride ?? shared
+export function useGameSound() {
+  const muted = useState('game-sound-muted', () => false)
 
   onMounted(() => {
     armUnlock()
-    if (mutedOverride) return
     try {
-      shared.value = localStorage.getItem(MUTED_KEY) === '1'
+      muted.value = localStorage.getItem(MUTED_KEY) === '1'
     } catch {}
   })
 
   function toggle() {
-    shared.value = !shared.value
+    muted.value = !muted.value
     try {
-      localStorage.setItem(MUTED_KEY, shared.value ? '1' : '0')
+      localStorage.setItem(MUTED_KEY, muted.value ? '1' : '0')
     } catch {}
-    if (!shared.value) {
+    if (!muted.value) {
       unlock()
       play('select')
     }
   }
 
-  function play(sound: GameSound) {
+  function play(sound: GameSound, step = 0) {
     if (muted.value || !ctx || ctx.state !== 'running') return
-    render(sound)
+    render(sound, step)
   }
 
   /** A short vibration where the phone supports it. Silent elsewhere, and never throws. */

@@ -11,7 +11,7 @@ export const GAME_PAGE_PATHS = [
   '/play/bhakti-marg',
   '/play/surya-chandra',
   '/play/ras-rani',
-  '/play/lanka-leap'
+  '/play/bhakti-sagar'
 ]
 
 export function isGamePagePath(path: string): boolean {

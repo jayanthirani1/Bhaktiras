@@ -48,8 +48,9 @@ Requires the **Blaze** plan (Functions + Storage).
 **Shop** (hidden until switched on) — `/shop`, `/shop/basket`, `/shop/orders`, `/shop/orders/[reference]`
 
 **Games** — `/play` plus `wordle`, `crossword`, `mini-crossword`, `connections`,
-`one-percent`, `ras-rani`, `surya-chandra`, `lanka-leap`, `achievements`, `streaks`.
-The six daily puzzles also take `?day=YYYY-MM-DD` for a missed day in the last week.
+`one-percent`, `ras-rani`, `surya-chandra`, `bhakti-sagar`, `achievements`, `streaks`.
+The seven daily games also take `?day=YYYY-MM-DD` for a missed day in the last week, and
+`bhakti-sagar` takes `?mode=unlimited`.
 
 **Admin** — `/admin` plus `auth`, `timeline`, `events`, `niyam-challenges`, `yajman`,
 `notifications`, `legal`, `bugs`, `content/{index,homepage,community,navigation,seva,sections}`,
@@ -213,9 +214,9 @@ console, that rule and the legacy branch in `useAccountPrivacy` can go too.
 Utsav sponsorship opportunities with amounts and contact links, admin-managed.
 
 ### Games
-Six daily puzzles — **Wordle, Crossword, 1% Club, Connections, Surya Chandra, Ras Rani** —
-and **Lanka Leap**, a flying game unlocked by Daily Darshan, with active-play timers that
-pause when you leave the game and resume when you return, daily leaderboards, cross-device
+Seven daily games — **Wordle, Crossword, 1% Club, Connections, Surya Chandra, Ras Rani,
+Bhakti Sagar** — with active-play timers that pause when you leave the game and resume when
+you return (Bhakti Sagar's clock keeps running), daily leaderboards, cross-device
 completion tracking (`playCompletions`), daily visit streaks, an achievements system, and
 all-time "crowns" for record holders. Puzzle content is admin-editable per game, with
 static fallbacks.
@@ -225,9 +226,14 @@ pages use it) and replays a finished play against it. `scripts/buildFunctionsSha
 bundles it into `functions/shared/gameVerify.mjs` before every functions deploy, so the
 `submitGameScore` callable rebuilds exactly the puzzle the player saw, scores the guesses,
 groups, answers or grid itself, and writes the `gameScores` row; browsers cannot write
-rows. `processGameAchievements` then takes its numbers from that row. Lanka Leap is
-replayed the same way from its leap ticks (`functions/shared/lankaLeap.mjs`). Times cannot
+rows. `processGameAchievements` then takes its numbers from that row. Times cannot
 be replayed (the clock pauses in the background), so they stay the browser's, with a floor.
+
+**Bhakti Sagar.** Seven prompts, 25 seconds each: six "Name a…" and one mandir date or
+number. Rarer answers score more and sink deeper. `data/bhaktiSagar.ts` holds the prompts,
+with every answer placed by hand in one of six rarity tiers; there is no admin editor yet.
+`utils/bhaktiSagar.ts` judges spelling and deals the dives, `useSagarDive` runs one, and
+`SagarScene` draws it. Unlimited dives stay on the device and skip that day's daily prompts.
 
 **Missed days.** `/play` lists the last seven days; each puzzle opens a past day with
 `?day=` (`usePlayDay`). A missed day keeps its own progress and never reaches the
@@ -398,7 +404,7 @@ admins can change content without a deploy.
 `data/` holds: `site.ts`, `timeline.ts`, `sevaTeams.ts`,
 `communityPrompts.ts`, `quotes.csv`, `siteContent.ts`, `niyamCopy.ts`, `legalPages.ts`, `adminMenu.ts`,
 and the game banks (`connectionsPuzzles`, `miniCrossword`,
-`onePercentClub`, `fiveLetterWords`, `wordleGuessList`, `satsangWordBank`).
+`onePercentClub`, `fiveLetterWords`, `wordleGuessList`, `satsangWordBank`, `bhaktiSagar`).
 
 ## Firestore collections
 
