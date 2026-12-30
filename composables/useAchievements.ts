@@ -3,6 +3,7 @@ import { collection, doc, getDoc, getDocs, type Firestore } from 'firebase/fires
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import type { AchievementCrownRecord, PlayStreakRecord, UserAchievementsRecord } from '~/types'
 import { formatElapsed } from '~/composables/useGameTimer'
+import { sagarDepth } from '~/utils/bhaktiSagarDepth'
 import { ukMonthId } from '~/utils/gameDay'
 
 export type AchievementGroup =
@@ -12,6 +13,7 @@ export type AchievementGroup =
   | 'one-percent'
   | 'surya-chandra'
   | 'ras-rani'
+  | 'bhakti-sagar'
   | 'streak'
 
 export type AchievementMedal = 'bronze' | 'silver' | 'gold' | 'platinum'
@@ -28,9 +30,6 @@ export type AchievementDefinition = {
     unit?: string
   }
 }
-
-/** Lanka Leap has a crown but no achievements, so it is not an achievement group. */
-export type GameAchievementGame = AchievementGroup | 'lanka-leap'
 
 export type GameAchievementPayload = {
   userName: string
@@ -50,9 +49,6 @@ export type GameAchievementPayload = {
   difficulty?: 'easy' | 'medium' | 'hard'
   /** Backup for Ras Rani crown routing when difficulty is omitted. */
   gridSize?: number
-  /** Lanka Leap: the course day and leap ticks, replayed by the callable to score the run. */
-  dateId?: string
-  leaps?: number[]
 }
 
 export const ACHIEVEMENT_DEFINITIONS: AchievementDefinition[] = [
@@ -107,6 +103,16 @@ export const ACHIEVEMENT_DEFINITIONS: AchievementDefinition[] = [
   { id: 'ras-rani-no-hints', title: 'Pure Nectar', description: 'Complete Ras Rani without using any hints.', group: 'ras-rani', medal: 'gold' },
   { id: 'ras-rani-no-hints-10', title: 'Nectar Master', description: 'Complete 10 Ras Rani puzzles without hints.', group: 'ras-rani', medal: 'platinum', progress: { stat: 'rasRaniNoHints', goal: 10, unit: 'perfects' } },
   { id: 'ras-rani-sub-60s', title: 'Swift Collector', description: 'Complete Ras Rani in under 60 seconds.', group: 'ras-rani', medal: 'gold' },
+  { id: 'bhakti-sagar-first-dive', title: 'First Dive', description: 'Finish a Bhakti Sagar dive for the first time.', group: 'bhakti-sagar', medal: 'bronze' },
+  { id: 'bhakti-sagar-dives-7', title: 'Week of Waves', description: 'Finish 7 daily Bhakti Sagar dives.', group: 'bhakti-sagar', medal: 'silver', progress: { stat: 'bhaktiSagarDives', goal: 7, unit: 'dives' } },
+  { id: 'bhakti-sagar-dives-30', title: 'Bhakti Sagar Sadhak', description: 'Finish 30 daily Bhakti Sagar dives.', group: 'bhakti-sagar', medal: 'gold', progress: { stat: 'bhaktiSagarDives', goal: 30, unit: 'dives' } },
+  { id: 'bhakti-sagar-dives-100', title: '100-Day Bhakti Sagar', description: 'Finish 100 daily Bhakti Sagar dives.', group: 'bhakti-sagar', medal: 'gold', progress: { stat: 'bhaktiSagarDives', goal: 100, unit: 'dives' } },
+  { id: 'bhakti-sagar-dives-200', title: '200-Day Bhakti Sagar', description: 'Finish 200 daily Bhakti Sagar dives.', group: 'bhakti-sagar', medal: 'gold', progress: { stat: 'bhaktiSagarDives', goal: 200, unit: 'dives' } },
+  { id: 'bhakti-sagar-dives-300', title: '300-Day Bhakti Sagar', description: 'Finish 300 daily Bhakti Sagar dives.', group: 'bhakti-sagar', medal: 'platinum', progress: { stat: 'bhaktiSagarDives', goal: 300, unit: 'dives' } },
+  { id: 'bhakti-sagar-3000m', title: 'Down to Atal', description: 'Reach Atal, 3,000 m down, in one dive.', group: 'bhakti-sagar', medal: 'silver' },
+  { id: 'bhakti-sagar-5000m', title: 'Down to Maharlok', description: 'Reach Maharlok, 5,000 m down, in one dive.', group: 'bhakti-sagar', medal: 'platinum' },
+  { id: 'bhakti-sagar-rarest', title: 'Rarest of All', description: 'Give one of the rarest answers, worth the full 100.', group: 'bhakti-sagar', medal: 'silver' },
+  { id: 'bhakti-sagar-rarest-25', title: 'Deep Satsang', description: 'Give 25 answers worth the full 100 in daily dives.', group: 'bhakti-sagar', medal: 'platinum', progress: { stat: 'bhaktiSagarRarest', goal: 25, unit: 'answers' } },
   { id: 'streak-7', title: '7-Day Streak', description: 'Keep your games streak going for 7 days.', group: 'streak', medal: 'silver', progress: { stat: 'gamesStreak', goal: 7, unit: 'days' } },
   { id: 'streak-30', title: '30-Day Streak', description: 'Keep your games streak going for 30 days.', group: 'streak', medal: 'gold', progress: { stat: 'gamesStreak', goal: 30, unit: 'days' } },
   { id: 'streak-100', title: '100-Day Streak', description: 'Keep your games streak going for 100 days.', group: 'streak', medal: 'gold', progress: { stat: 'gamesStreak', goal: 100, unit: 'days' } },
@@ -121,6 +127,7 @@ export const ACHIEVEMENT_GROUP_TITLES: Record<AchievementGroup, string> = {
   'one-percent': '1% Club',
   'surya-chandra': 'Surya Chandra',
   'ras-rani': 'Ras Rani',
+  'bhakti-sagar': 'Bhakti Sagar',
   streak: 'Streaks'
 }
 
@@ -155,7 +162,7 @@ export const CROWN_DEFINITIONS = [
   { id: 'ras-rani-easy-fastest', title: 'Fastest Easy Ras Rani', description: 'Fastest Easy (7×7) Ras Rani this month.', game: 'ras-rani', scope: 'monthly' },
   { id: 'ras-rani-medium-fastest', title: 'Fastest Medium Ras Rani', description: 'Fastest Medium (8–9×9) Ras Rani this month.', game: 'ras-rani', scope: 'monthly' },
   { id: 'ras-rani-hard-fastest', title: 'Fastest Difficult Ras Rani', description: 'Fastest Difficult (10–11×11) Ras Rani this month.', game: 'ras-rani', scope: 'monthly' },
-  { id: 'lanka-leap-highest', title: 'Lanka Leap Record', description: 'Highest Lanka Leap score of all time.', game: 'lanka-leap', scope: 'all-time' },
+  { id: 'bhakti-sagar-deepest', title: 'Deepest Bhakti Sagar', description: 'Deepest Bhakti Sagar dive this month.', game: 'bhakti-sagar', scope: 'monthly' },
   { id: 'streak-longest', title: 'Longest Streak', description: 'Longest games streak of all time.', game: 'streak', scope: 'all-time' }
 ] as const
 
@@ -185,9 +192,9 @@ function functionsClient() {
   return getFunctions(getApp(), 'europe-west2')
 }
 
-export async function callGameAchievements(game: GameAchievementGame, payload: GameAchievementPayload) {
+export async function callGameAchievements(game: AchievementGroup, payload: GameAchievementPayload) {
   const fn = httpsCallable<
-    { game: GameAchievementGame } & GameAchievementPayload,
+    { game: AchievementGroup } & GameAchievementPayload,
     { unlockedIds: string[]; claimedCrownIds?: string[]; crowns: AchievementCrownRecord[] }
   >(functionsClient(), 'processGameAchievements')
   return (await fn({ game, ...payload })).data
@@ -287,9 +294,8 @@ export function crownValue(crown: AchievementCrownRecord) {
     const days = crown.longestStreak || crown.value
     return `${days} day${days === 1 ? '' : 's'}`
   }
-  if (crown.id === 'lanka-leap-highest') {
-    const points = crown.score || crown.value
-    return `${points} point${points === 1 ? '' : 's'}`
+  if (crown.id === 'bhakti-sagar-deepest') {
+    return `${sagarDepth(crown.score || crown.value)}${crown.timeMs ? ` · ${formatElapsed(crown.timeMs)}` : ''}`
   }
   return String(crown.value)
 }
@@ -405,7 +411,7 @@ export function useAchievements() {
     }
   }
 
-  async function processResult(game: GameAchievementGame, payload: GameAchievementPayload) {
+  async function processResult(game: AchievementGroup, payload: GameAchievementPayload) {
     if (!auth.user.value) return { unlockedIds: [] as string[], claimedCrownIds: [] as string[] }
     const result = await callGameAchievements(game, payload)
     if (result) await fetchAll()

@@ -463,7 +463,7 @@ export type GameLeaderboardId =
   | 'connections'
   | 'surya-chandra'
   | 'ras-rani'
-  | 'lanka-leap'
+  | 'bhakti-sagar'
 
 /** Retired Surya Chandra score/crown game id — read as an alias only. */
 export type LegacyGameLeaderboardId = 'bhakti-marg'
@@ -476,8 +476,6 @@ export interface GameScoreEntry {
   userName: string
   userEmail?: string
   score: number
-  /** Lanka Leap: most tulsi leaves this player has collected on any run. */
-  tulsi?: number
   /** Elapsed time in milliseconds when relevant (Wordle, Crossword, 1% Club). */
   timeMs?: number
   detail?: string

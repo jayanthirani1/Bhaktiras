@@ -54,15 +54,6 @@ function timestampSeconds(value: GameScoreEntry['completedAt']): number {
   return value.seconds ?? 0
 }
 
-/** Newer Lanka Leap rows store `tulsi`; older ones only mention it in `detail`. */
-function tulsiFromScore(data: Record<string, unknown>): number | undefined {
-  const fromField = Number(data.tulsi)
-  const match = String(data.detail || '').match(/(\d+)\s+tulsi/)
-  const fromDetail = match ? Number(match[1]) : 0
-  const tulsi = Math.max(Number.isFinite(fromField) ? fromField : 0, fromDetail)
-  return tulsi > 0 ? tulsi : undefined
-}
-
 /** Legacy Surya Chandra rows stored move count in `score` and time in `timeMs`. */
 function parseMovesFromDetail(entry: GameScoreEntry): number {
   const match = entry.detail?.match(/(\d+)\s+moves?/)
@@ -109,7 +100,6 @@ function mapScoreDoc(
     userName: String(data.userName || 'Anonymous'),
     userEmail: data.userEmail ? String(data.userEmail) : undefined,
     score: Number(data.score ?? data.guesses ?? 0),
-    tulsi: tulsiFromScore(data),
     timeMs: data.timeMs != null ? Number(data.timeMs) : undefined,
     detail: String(data.detail || data.word || ''),
     completedAt: data.completedAt as GameScoreEntry['completedAt']
@@ -147,11 +137,10 @@ function isBetter(
 
 export function useGameLeaderboard(
   game: GameLeaderboardId,
-  options: { sort?: 'asc' | 'desc'; allTime?: boolean; rankBy?: 'score' | 'timeMs' } = {}
+  options: { sort?: 'asc' | 'desc'; rankBy?: 'score' | 'timeMs' } = {}
 ) {
   const sortDir = options.sort ?? 'desc'
   const rankBy = options.rankBy ?? 'score'
-  const allTime = !!options.allTime
   const entries = ref<GameScoreEntry[]>([])
   const loading = ref(false)
   const dateId = ref(ukDateId())
@@ -212,18 +201,12 @@ export function useGameLeaderboard(
 
       async function queryGame(id: GameLeaderboardId | LegacyGameLeaderboardId) {
         try {
-          return allTime
-            ? await getDocs(query(
-              collection(database, SCORES_COLLECTION),
-              where('game', '==', id),
-              limit(200)
-            ))
-            : await getDocs(query(
-              collection(database, SCORES_COLLECTION),
-              where('game', '==', id),
-              where('dateId', '==', today),
-              limit(100)
-            ))
+          return await getDocs(query(
+            collection(database, SCORES_COLLECTION),
+            where('game', '==', id),
+            where('dateId', '==', today),
+            limit(100)
+          ))
         } catch {
           return getDocs(query(
             collection(database, SCORES_COLLECTION),
@@ -236,17 +219,17 @@ export function useGameLeaderboard(
       const snaps = await Promise.all(ids.map(queryGame))
       const mapped = snaps
         .flatMap(snap => snap.docs.map(d => mapScoreDoc(d.id, d.data() as Record<string, unknown>, game)))
-        .filter(e => known.has(e.game) && (allTime || e.dateId === today))
+        .filter(e => known.has(e.game) && e.dateId === today)
 
       const uid = currentUid()
       if (uid && !mapped.some(e => e.userId === uid)) {
         for (const id of ids) {
-          const mineId = allTime ? `${id}_${uid}` : `${id}_${today}_${uid}`
+          const mineId = `${id}_${today}_${uid}`
           try {
             const mine = await getDoc(doc(database, SCORES_COLLECTION, mineId))
             if (mine.exists()) {
               const row = mapScoreDoc(mine.id, mine.data() as Record<string, unknown>, game)
-              if (known.has(row.game) && (allTime || row.dateId === today)) {
+              if (known.has(row.game) && row.dateId === today) {
                 mapped.push(row)
                 break
               }
@@ -277,10 +260,12 @@ export function useGameLeaderboard(
     proof: ScoreProof
     hintsUsed?: number
     moves?: number
+    /** The day the puzzle was for, when a game may finish after midnight. */
+    dateId?: string
   }) {
     if (!payload.userId) throw new Error('Sign in to submit your score.')
-    const today = ukDateId()
-    dateId.value = today
+    const played = payload.dateId || ukDateId()
+    dateId.value = played
     const call = httpsCallable<
       { game: GameLeaderboardId; dateId: string; userName: string; timeMs: number; proof: ScoreProof; hintsUsed?: number; moves?: number },
       { id: string; entry: Record<string, unknown> }
@@ -288,7 +273,7 @@ export function useGameLeaderboard(
     try {
       const { data } = await call({
         game,
-        dateId: today,
+        dateId: played,
         userName: safeDisplayName(payload.userName),
         timeMs: Math.trunc(payload.timeMs),
         proof: payload.proof,

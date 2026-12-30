@@ -8,7 +8,7 @@ export const GAME_LEADERBOARD_RULES: Record<GameLeaderboardId, string> = {
   'one-percent': 'Ranked by most questions cleared. Faster time breaks ties.',
   'surya-chandra': 'Ranked by fastest time.',
   'ras-rani': 'Ranked by fastest time. Fewer moves breaks ties.',
-  'lanka-leap': 'Ranked by highest score of all time.'
+  'bhakti-sagar': 'Ranked by deepest dive. Faster answers break ties.'
 }
 
 export const LEADERBOARD_SUBMIT_HINT =

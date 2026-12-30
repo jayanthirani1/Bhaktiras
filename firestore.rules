@@ -204,19 +204,17 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
     }
 
-    // Daily leaderboards (all games) and Lanka Leap's all-time board. Read
-    // public. Rows are written only by Cloud Functions, under the pinned id
-    // `{game}_{dateId}_{uid}` (or `{game}_{uid}` for an all-time board), after
-    // the play has been replayed, so a score cannot be typed into the console.
+    // Daily leaderboards (all games). Read public. Rows are written only by
+    // Cloud Functions, under the pinned id `{game}_{dateId}_{uid}`, after the
+    // play has been replayed, so a score cannot be typed into the console.
     //
     // Still open by design: the name shown is the one the player sends, as it
     // was before. Email/password accounts carry no `name` claim to check it
     // against.
     match /gameScores/{scoreId} {
       // Every row is written by a Cloud Function after it checks the play:
-      // `submitGameScore` replays the daily puzzles, and processGameAchievements
-      // replays Lanka Leap runs. A browser may only follow a name change on
-      // its own rows, and may delete them.
+      // `submitGameScore` replays the daily puzzles. A browser may only follow
+      // a name change on its own rows, and may delete them.
       allow read: if true;
       allow create: if false;
       allow update: if isSignedIn()

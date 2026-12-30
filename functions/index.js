@@ -86,7 +86,19 @@ const GAME_ACHIEVEMENTS = {
     { id: 'ras-rani-no-hints-10', when: ({ rasRaniNoHints }) => rasRaniNoHints >= 10 },
     { id: 'ras-rani-sub-60s', when: ({ timeMs }) => timeMs >= MIN_TIMED_PLAY_MS && timeMs < 60_000 }
   ],
-  'lanka-leap': [],
+  'bhakti-sagar': [
+    { id: 'bhakti-sagar-first-dive', when: ({ bhaktiSagarDives }) => bhaktiSagarDives >= 1 },
+    { id: 'bhakti-sagar-dives-7', when: ({ bhaktiSagarDives }) => bhaktiSagarDives >= 7 },
+    { id: 'bhakti-sagar-dives-30', when: ({ bhaktiSagarDives }) => bhaktiSagarDives >= 30 },
+    { id: 'bhakti-sagar-dives-100', when: ({ bhaktiSagarDives }) => bhaktiSagarDives >= 100 },
+    { id: 'bhakti-sagar-dives-200', when: ({ bhaktiSagarDives }) => bhaktiSagarDives >= 200 },
+    { id: 'bhakti-sagar-dives-300', when: ({ bhaktiSagarDives }) => bhaktiSagarDives >= 300 },
+    // Ten metres a point.
+    { id: 'bhakti-sagar-3000m', when: ({ score }) => score >= 300 },
+    { id: 'bhakti-sagar-5000m', when: ({ score }) => score >= 500 },
+    { id: 'bhakti-sagar-rarest', when: ({ bhaktiSagarRarest }) => bhaktiSagarRarest >= 1 },
+    { id: 'bhakti-sagar-rarest-25', when: ({ bhaktiSagarRarest }) => bhaktiSagarRarest >= 25 }
+  ],
   streak: [
     { id: 'streak-7', when: ({ longestStreak }) => longestStreak >= 7 },
     { id: 'streak-30', when: ({ longestStreak }) => longestStreak >= 30 },
@@ -298,6 +310,11 @@ function applyGameStats(game, candidate, stats, today) {
   } else if (game === 'ras-rani') {
     bumpOncePerDay(stats, 'rasRaniWins', 'rasRaniWinsDate', today)
     if (candidate.hintsUsed === 0) bumpOncePerDay(stats, 'rasRaniNoHints', 'rasRaniNoHintsDate', today)
+  } else if (game === 'bhakti-sagar') {
+    if (stats.bhaktiSagarDivesDate !== today) {
+      stats.bhaktiSagarRarest = (Number(stats.bhaktiSagarRarest) || 0) + candidate.rarest
+    }
+    bumpOncePerDay(stats, 'bhaktiSagarDives', 'bhaktiSagarDivesDate', today)
   }
   Object.assign(candidate, stats)
 }
@@ -328,90 +345,12 @@ function isFasterPlayTime(candidateMs, currentMs) {
   return candidateMs < current
 }
 
-function isBetterOnePercentScore(current, candidate) {
+/** Higher score first, then the faster time. */
+function isBetterHighScore(current, candidate) {
   if (!current) return true
   const currentScore = Number(current.score || current.value)
   if (candidate.score !== currentScore) return candidate.score > currentScore
   return isFasterPlayTime(candidate.timeMs, current.timeMs)
-}
-
-/** Ties keep the holder: the record belongs to whoever got there first. */
-function isBetterHighScore(current, candidate) {
-  if (!current) return true
-  return candidate.score > Number(current.score ?? current.value)
-}
-
-/**
- * Re-flies a Lanka Leap run from its leap ticks on the day's course, so the
- * score is the simulation's, never the client's. Yesterday's course is still
- * accepted for a run that was started before midnight.
- */
-async function replayLankaLeap(data) {
-  const { simulateRun, lankaLeapSeed, MAX_RUN_TICKS } = await import('./shared/lankaLeap.mjs')
-  const today = ukDateIdNow()
-  const dateId = String(data?.dateId || '')
-  if (dateId !== today && dateId !== previousUkDate(today)) {
-    throw new HttpsError('invalid-argument', 'That Lanka Leap course has closed.')
-  }
-  const leaps = data?.leaps
-  if (!Array.isArray(leaps) || leaps.length > MAX_RUN_TICKS) {
-    throw new HttpsError('invalid-argument', 'Invalid Lanka Leap run.')
-  }
-  let previous = -1
-  for (const tick of leaps) {
-    if (!Number.isInteger(tick) || tick <= previous || tick > MAX_RUN_TICKS) {
-      throw new HttpsError('invalid-argument', 'Invalid Lanka Leap run.')
-    }
-    previous = tick
-  }
-  return { ...simulateRun(lankaLeapSeed(dateId), leaps), dateId }
-}
-
-/**
- * Lanka Leap's board is all-time: one row per player, `lanka-leap_{uid}`,
- * written only here after a replay. The rules refuse browser writes for it.
- */
-function storedTulsi(data) {
-  const fromField = Number(data?.tulsi)
-  const fromDetail = Number(String(data?.detail || '').match(/(\d+)\s+tulsi/)?.[1]) || 0
-  return Math.max(Number.isFinite(fromField) ? fromField : 0, fromDetail, 0)
-}
-
-/**
- * One row per player. Score and tulsi are tracked separately: a lower-scoring
- * run can still raise the tulsi record, and a higher score keeps the old tulsi
- * if that flight collected fewer leaves.
- */
-async function saveLankaLeapBest(db, uid, userName, run) {
-  const ref = db.doc(`gameScores/lanka-leap_${uid}`)
-  await db.runTransaction(async (transaction) => {
-    const snap = await transaction.get(ref)
-    const prev = snap.exists ? snap.data() : null
-    const prevScore = Number(prev?.score) || 0
-    const prevTulsi = storedTulsi(prev)
-    const nextScore = Math.max(prevScore, run.score)
-    const nextTulsi = Math.max(prevTulsi, run.tulsi)
-    const reached = Boolean(run.reachedLanka) || String(prev?.detail || '').includes('reached Lanka')
-    const detail = `${nextTulsi} tulsi${reached ? ' · reached Lanka' : ''}`
-    if (
-      prev
-      && nextScore === prevScore
-      && Number(prev.tulsi) === nextTulsi
-      && prev.userName === userName
-      && prev.detail === detail
-    ) return
-    const scoreImproved = !prev || nextScore > prevScore
-    transaction.set(ref, {
-      game: 'lanka-leap',
-      dateId: scoreImproved ? run.dateId : (prev.dateId || run.dateId),
-      userId: uid,
-      userName,
-      score: nextScore,
-      tulsi: nextTulsi,
-      detail,
-      completedAt: scoreImproved ? FieldValue.serverTimestamp() : (prev.completedAt || FieldValue.serverTimestamp())
-    })
-  })
 }
 
 function isBetterFewestMistakes(current, candidate) {
@@ -467,7 +406,7 @@ const CROWN_LABELS = {
   'ras-rani-easy-fastest': 'fastest Easy Ras Rani',
   'ras-rani-medium-fastest': 'fastest Medium Ras Rani',
   'ras-rani-hard-fastest': 'fastest Difficult Ras Rani',
-  'lanka-leap-highest': 'highest Lanka Leap score',
+  'bhakti-sagar-deepest': 'deepest Bhakti Sagar dive',
   'streak-longest': 'longest play streak'
 }
 
@@ -776,15 +715,13 @@ exports.getPushAudience = onCall(
  * Tells everyone when a record is broken.
  *
  * A crown claimed on an empty board is not news. Beating your own time is not
- * either — the player already sees that toast. A higher Lanka Leap score is,
- * even when the same person still holds it, because that score is the record.
- * The breaker's own devices are skipped. Each crown has its own hourly slot,
- * so a Wordle record cannot swallow a Lanka Leap one.
+ * either — the player already sees that toast. The breaker's own devices are
+ * skipped. Each crown has its own hourly slot, so a Wordle record cannot
+ * swallow a Crossword one.
  */
 function isRecordNews(crown, uid) {
   if (crown.id === 'streak-longest' || !crown.previousHolderId) return false
-  if (crown.previousHolderId !== uid) return true
-  return crown.id === 'lanka-leap-highest'
+  return crown.previousHolderId !== uid
 }
 
 async function announceRecords({ db, name, uid, claimedCrowns }) {
@@ -805,19 +742,16 @@ async function announceRecords({ db, name, uid, claimedCrowns }) {
   }
 
   const label = CROWN_LABELS[first.id] || 'record'
-  const score = Number(first.value)
-  const body = first.id === 'lanka-leap-highest' && Number.isFinite(score)
-    ? `${name} just set a new Lanka Leap record of ${score}.`
-    : broken.length > 1
-      ? `${name} just took ${broken.length} Bhaktiras records, including the ${label}.`
-      : `${name} just beat the ${label} record.`
+  const body = broken.length > 1
+    ? `${name} just took ${broken.length} Bhaktiras records, including the ${label}.`
+    : `${name} just beat the ${label} record.`
 
   const outcome = await deliverNotification({
     title: 'New Bhaktiras record',
     body,
     topic: 'games',
     tag: 'bhaktiras-record',
-    url: first.id === 'lanka-leap-highest' ? '/play/lanka-leap' : '/play/achievements',
+    url: '/play/achievements',
     inbox: true,
     excludeUserId: uid,
     sentBy: 'system:record-broken'
@@ -1235,7 +1169,7 @@ async function handleGameAchievements(request) {
       id: 'one-percent-highest',
       metric: 'high-score',
       value: score,
-      better: isBetterOnePercentScore,
+      better: isBetterHighScore,
       extra: { score, timeMs }
     })
     if (clearedAll) {
@@ -1309,18 +1243,21 @@ async function handleGameAchievements(request) {
         extra: { moves, timeMs, difficulty }
       })
     }
-  } else if (game === 'lanka-leap') {
-    const run = await replayLankaLeap(request.data)
-    Object.assign(candidate, { score: run.score, tulsi: run.tulsi, reachedLanka: run.reachedLanka })
-    if (run.score > 0 || run.tulsi > 0) await saveLankaLeapBest(db, uid, userName, run)
-    if (run.score > 0) {
+  } else if (game === 'bhakti-sagar') {
+    const score = intInRange(request.data?.score, 0, 700)
+    const rarest = intInRange(request.data?.rarest, 0, 7)
+    const timeMs = intInRange(request.data?.timeMs, MIN_TIMED_PLAY_MS, 86_400_000)
+    if (score == null || rarest == null || timeMs == null) {
+      throw new HttpsError('invalid-argument', 'Invalid Bhakti Sagar dive.')
+    }
+    Object.assign(candidate, { score, rarest, timeMs })
+    if (score > 0) {
       crownSpecs.push({
-        id: 'lanka-leap-highest',
+        id: 'bhakti-sagar-deepest',
         metric: 'high-score',
-        value: run.score,
-        scope: 'all-time',
+        value: score,
         better: isBetterHighScore,
-        extra: { score: run.score, tulsi: run.tulsi }
+        extra: { score, timeMs }
       })
     }
   } else if (game === 'streak') {
@@ -1488,7 +1425,8 @@ const VERIFIED_SCORE_GAMES = {
   'mini-crossword': { sort: 'asc', rankBy: 'score' },
   'one-percent': { sort: 'desc', rankBy: 'score' },
   'ras-rani': { sort: 'asc', rankBy: 'timeMs' },
-  'surya-chandra': { sort: 'asc', rankBy: 'timeMs' }
+  'surya-chandra': { sort: 'asc', rankBy: 'timeMs' },
+  'bhakti-sagar': { sort: 'desc', rankBy: 'score' }
 }
 
 /** Achievement game ids whose numbers come from the server-written row. */
@@ -1498,7 +1436,8 @@ const VERIFIED_ACHIEVEMENT_ROWS = {
   connections: 'connections',
   'one-percent': 'one-percent',
   'ras-rani': 'ras-rani',
-  'surya-chandra': 'surya-chandra'
+  'surya-chandra': 'surya-chandra',
+  'bhakti-sagar': 'bhakti-sagar'
 }
 
 /** Rows a renamed game used to write, removed when the new row lands. */
@@ -1610,6 +1549,15 @@ async function replayDailyGame(db, game, dateId, data) {
         verified: { timeMs, moves, hintsUsed }
       }
     }
+    if (game === 'bhakti-sagar') {
+      const { score, rarest } = V.replayBhaktiSagar(dateId, proof.answers)
+      return {
+        score,
+        timeMs,
+        detail: `${(score * 10).toLocaleString('en-GB')} m`,
+        verified: { score, rarest, timeMs }
+      }
+    }
   } catch (error) {
     if (error instanceof V.PlayRejected) throw new HttpsError('invalid-argument', error.message)
     throw error
@@ -1692,7 +1640,8 @@ const DAILY_LEADERBOARD_GAMES = [
   'connections',
   'surya-chandra',
   'bhakti-marg',
-  'ras-rani'
+  'ras-rani',
+  'bhakti-sagar'
 ]
 
 /** Firestore caps a batch at 500 writes; stay under it with room to spare. */

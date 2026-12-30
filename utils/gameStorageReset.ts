@@ -26,6 +26,7 @@ const GAME_STORAGE_PREFIXES = [
   'bhakti-marg-timer:',
   'ras-rani:',
   'ras-rani-timer:',
+  'bhakti-sagar:',
   'leaderboard-submitted:',
   'play-done:',
 ] as const
@@ -54,7 +55,7 @@ const GAME_DAY_KEYS: Record<PlayGameSlug, (dateId: string) => string[]> = {
     `leaderboard-submitted:bhakti-marg:${dateId}`
   ],
   'ras-rani': dateId => [`ras-rani-v3:${dateId}`, `ras-rani:${dateId}`, `ras-rani-timer:${dateId}`],
-  'lanka-leap': dateId => [`lanka-leap:${dateId}`]
+  'bhakti-sagar': dateId => [`bhakti-sagar:${dateId}`]
 }
 
 /** Every local key holding this device's play of one game on one day. */

@@ -7,16 +7,17 @@ export type PlayGameSlug =
   | 'connections'
   | 'surya-chandra'
   | 'ras-rani'
-  | 'lanka-leap'
+  | 'bhakti-sagar'
 
-/** The puzzles that reset each day. Lanka Leap is all-time, so it is not one. */
+/** The puzzles that reset each day. */
 export const DAILY_PLAY_GAMES: PlayGameSlug[] = [
   'wordle',
   'mini-crossword',
   'one-percent',
   'connections',
   'surya-chandra',
-  'ras-rani'
+  'ras-rani',
+  'bhakti-sagar'
 ]
 
 export interface PlayCompletionEntry {
@@ -94,13 +95,6 @@ export function readLocalPlayCompletion(
       if (!state) return null
       const data = JSON.parse(state)
       return data.finished ? { score: Number(data.moves) || 0 } : null
-    }
-
-    if (slug === 'lanka-leap') {
-      const state = localStorage.getItem(`lanka-leap:${dateId}`)
-      if (!state) return null
-      const data = JSON.parse(state)
-      return data.runs > 0 ? { score: Number(data.best) || 0 } : null
     }
 
     return null

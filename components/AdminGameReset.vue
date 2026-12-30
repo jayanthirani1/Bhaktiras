@@ -55,7 +55,8 @@ const games: Array<{ slug: PlayGameSlug; title: string; href: string }> = [
   { slug: 'one-percent', title: '1% Club', href: '/play/one-percent' },
   { slug: 'connections', title: 'Connections', href: '/play/connections' },
   { slug: 'surya-chandra', title: 'Surya Chandra', href: '/play/surya-chandra' },
-  { slug: 'ras-rani', title: 'Ras Rani', href: '/play/ras-rani' }
+  { slug: 'ras-rani', title: 'Ras Rani', href: '/play/ras-rani' },
+  { slug: 'bhakti-sagar', title: 'Bhakti Sagar', href: '/play/bhakti-sagar' }
 ]
 
 function legacyScoreIds(slug: PlayGameSlug, dateId: string, uid: string): string[] {

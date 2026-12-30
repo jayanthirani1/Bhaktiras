@@ -20,7 +20,10 @@ const PRIORITY: AppPromptKind[] = ['sign-in', 'install', 'push']
 export function useAppPrompts() {
   const pending = useState<AppPromptKind[]>('app-prompts-pending', () => [])
 
-  const active = computed(() => PRIORITY.find(kind => pending.value.includes(kind)) ?? null)
+  /** Set while a card would land on something that cannot wait, such as a running clock. */
+  const held = useState<boolean>('app-prompts-held', () => false)
+
+  const active = computed(() => held.value ? null : PRIORITY.find(kind => pending.value.includes(kind)) ?? null)
 
   function setPending(kind: AppPromptKind, value: boolean) {
     const has = pending.value.includes(kind)
@@ -35,5 +38,5 @@ export function useAppPrompts() {
     return computed(() => active.value === kind)
   }
 
-  return { active, setPending, visible }
+  return { active, held, setPending, visible }
 }
