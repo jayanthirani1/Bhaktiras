@@ -226,7 +226,7 @@ const SAGAR_NAMED_PROMPTS: SagarListPrompt[] = [
   list('place-lok', 'place', 'Name a dham or realm from the shastras',
     'Akshardham, Vaikunth',
     'Golok|Goloka',
-    'Kailas|Kailash, Svarg|Swarg|Heaven, Narak|Hell, Badrikashram',
+    'Kailas|Kailash, Svarg|Swarg|Swarglok|Svarglok|Heaven, Narak|Hell, Badrikashram',
     'Patal, Shvet-Dvip|Shwetdwip, Yampuri|Yamlok, Mrutyu-Lok|Mrityulok|Bhulok|Earth',
     'Brahmalok|Satyalok, Indralok|Amaravati, Kshir Sagar',
     'Bhuvarlok, Tapolok, Janalok, Maharlok, Sutal, Rasatal, Vital, Atal, Talatal, Mahatal'),

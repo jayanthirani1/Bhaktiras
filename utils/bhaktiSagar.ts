@@ -12,7 +12,7 @@ export const SAGAR_PROMPTS_PER_DIVE = 7
 export const SAGAR_SECONDS = 25
 export const SAGAR_MAX_SCORE = SAGAR_PROMPTS_PER_DIVE * 100
 
-export type SagarTierId = 'toran' | 'shoes' | 'sabha' | 'pradakshina' | 'sinhasan' | 'garbhagruh'
+export type SagarTierId = 'everyone' | 'common' | 'known' | 'uncommon' | 'rare' | 'rarest'
 
 export type SagarTier = {
   id: SagarTierId
@@ -25,14 +25,14 @@ export type SagarTier = {
   color: string
 }
 
-/** Walking into a mandir, from the gateway everyone passes to the innermost shrine. */
+/** What one answer is worth, from the one everybody gives to the one hardly anybody does. The lokas are the depth, in `bhaktiSagarDepth.ts`. */
 export const SAGAR_TIERS: SagarTier[] = [
-  { id: 'toran', points: 10, name: 'Toran', line: 'The gateway. Everyone comes in this way.', emoji: '🚪', color: '#9fc4d6' },
-  { id: 'shoes', points: 15, name: 'Shoe rack', line: 'Felt like a clever pick. So did everyone else’s.', emoji: '👟', color: '#c9b79a' },
-  { id: 'sabha', points: 30, name: 'Sabha', line: 'A good answer, and a fair few in the sabha said it too.', emoji: '🙏', color: '#7fd1c0' },
-  { id: 'pradakshina', points: 60, name: 'Pradakshina', line: 'Not many walk this far round. Lovely answer.', emoji: '🔔', color: '#ffb871' },
-  { id: 'sinhasan', points: 85, name: 'Sinhasan', line: 'Right at the front. Very few would think of it.', emoji: '🪷', color: '#ff9ec2' },
-  { id: 'garbhagruh', points: 100, name: 'Garbhagruh', line: 'The innermost shrine. It does not go any deeper.', emoji: '✨', color: '#ffd84d' }
+  { id: 'everyone', points: 10, name: 'Everyone’s answer', line: 'The first thing everyone thinks of.', emoji: '🐚', color: '#9fc4d6' },
+  { id: 'common', points: 15, name: 'Common', line: 'Felt like a clever pick. So did everyone else’s.', emoji: '🐟', color: '#c9b79a' },
+  { id: 'known', points: 30, name: 'Well known', line: 'A good answer, and a fair few others said it too.', emoji: '🐠', color: '#7fd1c0' },
+  { id: 'uncommon', points: 60, name: 'Uncommon', line: 'Not many would say that. Lovely answer.', emoji: '🐢', color: '#ffb871' },
+  { id: 'rare', points: 85, name: 'Rare', line: 'Very few would think of it.', emoji: '🪷', color: '#ff9ec2' },
+  { id: 'rarest', points: 100, name: 'Rarest', line: 'Pure nectar. Answers do not come any rarer.', emoji: '🍯', color: '#ffd84d' }
 ]
 
 export function sagarTier(id: SagarTierId | null | undefined): SagarTier | null {
@@ -193,7 +193,7 @@ function parseNumber(guess: string): number | null {
 }
 
 /** How far out each tier reaches on a number prompt, nearest first. Beyond the last scores nothing. */
-const NUMBER_TIERS: SagarTierId[] = ['garbhagruh', 'pradakshina', 'sabha', 'shoes', 'toran']
+const NUMBER_TIERS: SagarTierId[] = ['rarest', 'uncommon', 'known', 'common', 'everyone']
 const YEAR_STEPS = [1, 2, 5, 10]
 
 export function sagarNumberLabel(prompt: SagarNumberPrompt, value: number): string {
@@ -225,7 +225,7 @@ export function judgeSagarGuess(prompt: SagarPrompt, guess: string): SagarGuess 
 /** Every answer worth the full 100, for the review after a dive. */
 export function deepestSagarAnswers(prompt: SagarPrompt): string[] {
   if (prompt.kind === 'number') return [sagarNumberLabel(prompt, prompt.answer)]
-  return sagarAnswers(prompt).filter(answer => answer.tier === 'garbhagruh').map(answer => answer.name)
+  return sagarAnswers(prompt).filter(answer => answer.tier === 'rarest').map(answer => answer.name)
 }
 
 // ---------------------------------------------------------------------------

@@ -1,106 +1,136 @@
 <template>
-  <div class="min-h-screen bg-[hsl(var(--background))] px-4 pb-24 pt-0 md:pt-12">
-    <div class="mx-auto max-w-lg">
-      <GameTopBar class="-mx-4 !mb-0 px-4 md:!mb-4">
-        <template #status>
-          <NuxtLink
-            :to="unlimited ? DAILY : UNLIMITED"
-            class="game-bar-pill tap-target text-[hsl(var(--primary))]"
-          >
-            <component :is="unlimited ? IconCalendar : IconInfinity" class="h-4 w-4" aria-hidden="true" />
-            {{ unlimited ? 'Daily' : 'Unlimited' }}
-          </NuxtLink>
-        </template>
-      </GameTopBar>
-      <h1 class="sr-only">Bhakti Sagar</h1>
-      <GameMissedDayBanner v-if="playDay.isArchive && !unlimited" class="mt-4" :label="playDay.label" path="/play/bhakti-sagar" />
-
-      <div v-if="playedElsewhere" class="mt-4 space-y-3">
+  <div class="min-h-screen bg-[hsl(var(--background))] pb-24 md:pt-3">
+    <GameTopBar class="!mb-0 px-[max(1rem,calc(50%-16rem))]">
+      <template #status>
+        <NuxtLink
+          :to="unlimited ? DAILY : UNLIMITED"
+          class="game-bar-pill tap-target text-[hsl(var(--primary))]"
+        >
+          <component :is="unlimited ? IconCalendar : IconInfinity" class="h-4 w-4" aria-hidden="true" />
+          {{ unlimited ? 'Daily' : 'Unlimited' }}
+        </NuxtLink>
+      </template>
+    </GameTopBar>
+    <h1 class="sr-only">Bhakti Sagar</h1>
+    <div v-if="playedElsewhere || (playDay.isArchive && !unlimited)" class="mx-auto max-w-lg px-4 py-4">
+      <GameMissedDayBanner v-if="playDay.isArchive && !unlimited" :label="playDay.label" path="/play/bhakti-sagar" />
+      <div v-if="playedElsewhere" class="space-y-3">
         <GamePlayedElsewhere title="Bhakti Sagar" :summary="elsewhereResult?.detail" />
         <p class="text-center text-sm">
           <NuxtLink :to="UNLIMITED" class="font-semibold text-[hsl(var(--primary))] underline">Play an unlimited dive</NuxtLink>
         </p>
       </div>
+    </div>
 
+    <!-- Holds the scene's place on the page while a dive has it filling the screen. -->
+    <div v-if="!playedElsewhere" ref="slot" class="sagar-slot" :style="restHeight ? { height: `${restHeight}px` } : undefined">
       <section
-        v-else
-        ref="stage"
-        class="sagar-stage -mx-4 sm:mx-0 sm:rounded-3xl"
-        :style="stageHeight ? { height: `${stageHeight}px` } : undefined"
+        class="sagar-stage"
+        :class="{ 'sagar-stage-dive': diving, 'sagar-short': diving && diveHeight < 470 }"
+        :style="diving ? { top: `${diveTop}px`, height: `${diveHeight}px`, '--open-top': `${openFrom.top}px`, '--open-bottom': `${openFrom.bottom}px` } : undefined"
         aria-label="Bhakti Sagar"
       >
-        <SagarScene ref="scene" :base="lineBase" :landed="landed" :diver-y="diverY" @depth="depth = $event" @cross="sound.play('depth', $event)" />
+        <SagarScene
+          ref="scene"
+          :base="lineBase"
+          :landed="landed"
+          :named="dive.prompt.value?.kind !== 'number'"
+          :secret="secretLokas"
+          :diver-y="diverY"
+          @depth="depth = $event"
+          @cross="crossed"
+        >
+          <SagarDiver />
+          <template #word>
+            <Transition name="sagar-word">
+              <span v-if="dive.phase.value === 'sinking' && last?.points" class="sagar-word" aria-hidden="true">{{ last.answer }}</span>
+            </Transition>
+          </template>
+        </SagarScene>
 
-        <div class="sagar-diver" :style="{ top: `${diverY - 38}px` }">
-          <div class="sagar-float"><SagarLogo /></div>
-        </div>
+        <div v-if="veiled" class="sagar-veil" aria-hidden="true" @animationend="veiled = false" />
+        <Transition name="sagar-fade">
+          <div v-if="diving" class="sagar-shade" aria-hidden="true" />
+        </Transition>
 
-        <!-- Depth, the seven prompts and the score. -->
-        <div v-if="dive.phase.value !== 'intro' && dive.phase.value !== 'done'" class="sagar-hud">
-          <span class="tabular-nums">{{ Math.round(depth).toLocaleString('en-GB') }} m</span>
-          <span class="flex gap-1.5" role="img" :aria-label="`Prompt ${dive.index.value + 1} of ${SAGAR_PROMPTS_PER_DIVE}`">
-            <i
-              v-for="n in SAGAR_PROMPTS_PER_DIVE"
-              :key="n"
-              class="sagar-pip"
-              :class="{ 'sagar-pip-open': n - 1 === dive.index.value && !pipColor(n - 1) }"
-              :style="{ background: pipColor(n - 1) }"
-            />
-          </span>
-          <span class="tabular-nums">{{ shownScore }} <span class="sr-only">points</span></span>
-        </div>
-
-        <div v-if="dive.phase.value === 'intro'" class="sagar-intro">
-          <p class="sagar-title">Bhakti Sagar</p>
-          <p class="sagar-tagline">Seven prompts. 25 seconds each.<br>The rarer your answer, the deeper you go.</p>
-          <div class="sagar-start">
-            <button type="button" class="sagar-button" :disabled="!ready" @click="begin">
-              {{ unlimited ? `Begin dive #${endless.dives + 1}` : playDay.isArchive ? 'Begin this dive' : 'Begin today’s dive' }}
+        <Transition name="sagar-fade">
+          <div v-if="diving" class="sagar-hud">
+            <NuxtLink to="/play" class="sagar-icon tap-target" aria-label="Leave the dive"><IconX class="h-5 w-5" aria-hidden="true" /></NuxtLink>
+            <SagarDepth :at="() => depth" :secret="secretLokas" />
+            <button
+              type="button"
+              class="sagar-icon tap-target"
+              :aria-label="sound.muted.value ? 'Turn game sounds on' : 'Mute game sounds'"
+              :aria-pressed="!sound.muted.value"
+              @pointerdown.prevent
+              @click="sound.toggle"
+            >
+              <component :is="sound.muted.value ? IconVolumeOff : IconVolume" class="h-5 w-5" aria-hidden="true" />
             </button>
-            <p v-if="unlimited" class="sagar-note">
-              Unlimited: dive as often as you like.<template v-if="endless.best"> Your deepest is {{ sagarDepth(endless.best) }}.</template>
-            </p>
-            <p v-else class="sagar-note">The clock keeps going if you leave.</p>
+            <SagarDrops
+              class="sagar-hud-drops"
+              :drops="drops"
+              :open="drops[dive.index.value] == null ? dive.index.value : -1"
+              :label="`Prompt ${dive.index.value + 1} of ${SAGAR_PROMPTS_PER_DIVE}`"
+            />
           </div>
-        </div>
+        </Transition>
 
-        <div v-if="dive.phase.value === 'countdown'" class="sagar-countdown" role="status">
-          <p>Your clock starts in</p>
-          <span :key="dive.countdown.value">{{ dive.countdown.value }}</span>
-        </div>
+        <Transition name="sagar-fade">
+          <div v-if="dive.phase.value === 'intro'" class="sagar-intro">
+            <p class="sagar-title" aria-hidden="true">Bhakt<span class="sagar-title-i">ı<NectarIcon size="0.3em" /></span> Sagar</p>
+            <p class="sagar-tagline">Seven prompts, 25 seconds each.<br>The rarer your answer, the deeper you go.</p>
+            <div class="sagar-foot">
+              <button type="button" class="sagar-button" :disabled="!ready" @click="begin">
+                {{ unlimited ? `Begin dive #${endless.dives + 1}` : playDay.isArchive ? 'Begin this dive' : 'Begin today’s dive' }}
+                <IconChevronDown class="sagar-nudge h-5 w-5" aria-hidden="true" />
+              </button>
+              <p v-if="unlimited" class="sagar-note">
+                Unlimited: dive as often as you like.<template v-if="endless.best"> Your deepest is {{ sagarDepth(endless.best) }}.</template>
+              </p>
+              <p v-else class="sagar-note">The clock keeps going if you leave.</p>
+            </div>
+          </div>
+        </Transition>
+
+        <Transition name="sagar-fade">
+          <div v-if="dive.phase.value === 'countdown'" class="sagar-top sagar-countdown" role="status">
+            <p class="sagar-label">Your clock starts in</p>
+            <span :key="dive.countdown.value">{{ dive.countdown.value }}</span>
+          </div>
+        </Transition>
+
+        <Transition name="sagar-fade">
+          <div v-if="dive.phase.value === 'answer' && dive.prompt.value" :key="dive.index.value" class="sagar-top">
+            <p class="sagar-label">{{ SAGAR_CATEGORY_LABELS[dive.prompt.value.category] }}</p>
+            <p class="sagar-ask">
+              <template v-for="(word, i) in dive.prompt.value.ask.split(' ')" :key="i"><span :style="{ animationDelay: `${i * 38}ms` }">{{ word }}</span>{{ ' ' }}</template>
+            </p>
+          </div>
+        </Transition>
 
         <!-- Always on the page, only hidden, so a tap on Begin can open the phone's keyboard straight away. -->
         <form
-          class="sagar-card"
-          :class="{ 'sagar-card-hidden': dive.phase.value !== 'answer' }"
+          class="sagar-dock"
+          :class="{ 'sagar-dock-hidden': dive.phase.value !== 'answer' }"
           autocomplete="off"
           @submit.prevent="submit"
         >
-          <template v-if="dive.phase.value === 'answer' && dive.prompt.value">
-            <div class="flex items-center justify-between gap-3">
-              <span class="sagar-chip">{{ SAGAR_CATEGORY_LABELS[dive.prompt.value.category] }}</span>
-              <span role="timer" class="text-lg font-bold tabular-nums" :class="secondsLeft <= 5 ? 'text-red-600' : 'text-[hsl(var(--primary))]'">
-                {{ secondsLeft }}<span class="sr-only"> seconds left</span>
-              </span>
-            </div>
-            <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[hsl(var(--golden-100))]" aria-hidden="true">
-              <div
-                class="h-full rounded-full"
-                :class="secondsLeft <= 5 ? 'bg-red-500' : 'bg-[hsl(var(--golden-500))]'"
-                :style="{ width: `${dive.msLeft.value / (SAGAR_SECONDS * 10)}%` }"
-              />
-            </div>
-          </template>
-          <label for="sagar-answer" class="mt-2.5 block text-balance font-display text-lg font-bold leading-snug text-[hsl(var(--primary))]">
-            {{ dive.phase.value === 'answer' ? dive.prompt.value?.ask : 'Your answer' }}
-          </label>
-          <div class="mt-2.5 flex gap-2" :class="{ 'sagar-shake': shaking }" @animationend="shaking = false">
+          <p id="sagar-message" class="sagar-message" role="status">{{ dive.message.value }}</p>
+          <div class="sagar-bar" :class="{ 'sagar-shake': shaking, 'sagar-bar-hurry': hurry }" @animationend="shaking = false">
+            <span class="sagar-clock" role="timer">
+              <svg viewBox="0 0 48 48" aria-hidden="true">
+                <circle cx="24" cy="24" r="21" /><circle cx="24" cy="24" r="21" class="sagar-clock-left" pathLength="100" :style="{ strokeDashoffset: 100 - dive.msLeft.value / (SAGAR_SECONDS * 10) }" />
+              </svg>
+              {{ secondsLeft }}<span class="sr-only"> seconds left</span>
+            </span>
             <input
               id="sagar-answer"
               ref="input"
               v-model="typed"
               type="text"
               class="sagar-input"
+              :aria-label="dive.phase.value === 'answer' ? dive.prompt.value?.ask : 'Your answer'"
               :placeholder="placeholder"
               :tabindex="dive.phase.value === 'answer' ? 0 : -1"
               maxlength="60"
@@ -112,43 +142,59 @@
             >
             <button type="submit" class="sagar-send" :tabindex="dive.phase.value === 'answer' ? 0 : -1" @pointerdown.prevent>Dive</button>
           </div>
-          <p id="sagar-message" class="mt-1.5 min-h-5 text-sm leading-5 text-red-700" role="status">{{ dive.message.value }}</p>
         </form>
 
-        <Transition name="sagar-pop">
-          <div v-if="dive.phase.value === 'reveal' && last" class="sagar-reveal" role="status">
-            <p v-if="last.answer" class="text-lg font-bold">{{ last.answer }}</p>
+        <Transition name="sagar-fade">
+          <div v-if="dive.phase.value === 'reveal' && last" class="sagar-top sagar-result" role="status">
+            <p v-if="last.answer" class="sagar-result-answer">“{{ last.answer }}”</p>
             <template v-if="last.points && lastTier">
               <p class="sagar-points" :style="{ color: lastTier.color }">+{{ last.points }}</p>
-              <p class="font-bold" :style="{ color: lastTier.color }">{{ lastTier.emoji }} {{ lastTier.name }}</p>
-              <p class="mt-1 text-sm text-white/85">{{ lastPrompt?.kind === 'number' ? NUMBER_LINES[lastTier.id] : lastTier.line }}</p>
+              <p v-if="lastPrompt?.kind === 'list'" class="sagar-tier" :style="{ color: lastTier.color }">{{ lastTier.name }}</p>
+              <p class="sagar-line">{{ lastPrompt?.kind === 'number' ? NUMBER_LINES[lastTier.id] : lastTier.line }}</p>
             </template>
             <template v-else>
               <p class="sagar-points text-white/80">+0</p>
-              <p class="text-sm text-white/85">{{ last.answer ? 'Too far out to sink.' : 'Time’s up. You stay where you are.' }}</p>
+              <p class="sagar-line">{{ last.answer ? 'Too far out to sink.' : 'Time’s up. You stay where you are.' }}</p>
             </template>
-            <p v-if="lastPrompt?.kind === 'number'" class="mt-2 text-sm text-white/85">
-              <strong class="text-[#ffe08a]">{{ sagarNumberLabel(lastPrompt, lastPrompt.answer) }}.</strong> {{ lastPrompt.note }}
+            <p v-if="lastPrompt?.kind === 'number'" class="sagar-line">
+              <strong>{{ sagarNumberLabel(lastPrompt, lastPrompt.answer) }}.</strong> {{ lastPrompt.note }}
             </p>
-            <button type="button" class="sagar-button mt-3" @pointerdown.prevent @click="goOn">
+            <p v-if="newLoka" class="sagar-line sagar-arrived">
+              <!-- The next screen says what Akshardham is, and its doors need the room here. -->
+              <template v-if="newLoka === SAGAR_LOKAS.at(-1)"><strong>You have reached Akshardham.</strong></template>
+              <template v-else><strong>You are in {{ newLoka.name }}.</strong> {{ newLoka.line }}</template>
+            </p>
+          </div>
+        </Transition>
+        <Transition name="sagar-fade">
+          <div v-if="dive.phase.value === 'reveal'" class="sagar-foot">
+            <button ref="nextButton" type="button" class="sagar-button" @pointerdown.prevent @click="goOn">
               {{ dive.complete.value ? 'See your dive' : 'Go deeper' }}
+              <IconChevronDown v-if="!dive.complete.value" class="sagar-nudge h-5 w-5" aria-hidden="true" />
             </button>
           </div>
         </Transition>
 
-        <div v-if="dive.phase.value === 'done'" class="sagar-reveal sagar-done">
-          <p class="text-sm font-semibold text-white/85">{{ unlimited ? `Unlimited dive #${endless.dives}` : playDay.isArchive ? playDay.label : 'Today’s dive' }}</p>
-          <p class="sagar-points text-[#ffe08a]">{{ sagarDepth(dive.score.value) }}</p>
-          <p class="text-sm text-white/85">{{ dive.score.value }} of {{ SAGAR_MAX_SCORE }} points<template v-if="unlimited && newBest"> · your deepest yet</template></p>
-          <p class="mt-2 text-xl tracking-widest" aria-hidden="true">{{ emojiRow }}</p>
-          <div class="mt-3 flex flex-wrap justify-center gap-2">
+        <template v-if="dive.phase.value === 'done'">
+          <div class="sagar-shade" aria-hidden="true" />
+          <div class="sagar-top sagar-result sagar-done">
+            <p class="sagar-label">{{ unlimited ? `Unlimited dive #${endless.dives}` : playDay.isArchive ? playDay.label : 'Today’s dive' }}</p>
+            <p class="sagar-points text-[#ffe08a]">{{ sagarDepth(dive.score.value) }}</p>
+            <p class="sagar-tier text-[#ffe08a]">{{ finalLoka.name }}</p>
+            <p v-if="finalLoka === SAGAR_LOKAS.at(-1)" class="sagar-line">{{ finalLoka.line }}</p>
+            <p class="sagar-line">{{ dive.score.value }} of {{ SAGAR_MAX_SCORE }} points<template v-if="unlimited && newBest"> · your deepest yet</template></p>
+            <SagarDrops class="mt-4 justify-center" :drops="drops" :size="26" label="How full each answer’s drop is" />
+          </div>
+          <div class="sagar-foot flex flex-wrap justify-center gap-2.5">
             <button type="button" class="sagar-button" @click="shareResult">{{ shareCopied ? 'Copied!' : 'Share' }}</button>
             <button v-if="unlimited" type="button" class="sagar-button sagar-button-quiet" @click="begin">Dive again</button>
             <NuxtLink v-else :to="UNLIMITED" class="sagar-button sagar-button-quiet">Play unlimited</NuxtLink>
           </div>
-        </div>
+        </template>
       </section>
+    </div>
 
+    <div class="mx-auto max-w-lg px-4">
       <div v-if="dive.phase.value === 'done' && !playedElsewhere" class="mt-4 space-y-4">
         <div v-if="!unlimited" class="text-center text-sm">
           <p v-if="playDay.isArchive" class="text-emerald-700">A missed day, played for fun.</p>
@@ -180,13 +226,13 @@
               <p class="mt-1 flex items-baseline justify-between gap-3 font-semibold">
                 <span>{{ item.result.answer || 'No answer' }}</span>
                 <span class="shrink-0 text-sm tabular-nums text-[hsl(var(--primary))]">
-                  <template v-if="item.tier">{{ item.tier.emoji }} {{ item.tier.name }} · </template>{{ item.result.points }}
+                  <template v-if="item.tier">{{ item.tier.emoji }} <template v-if="item.prompt.kind === 'list'">{{ item.tier.name }} · </template></template>{{ item.result.points }}
                 </span>
               </p>
               <p v-if="item.prompt.kind === 'number'" class="mt-1 text-sm">
                 <strong>{{ sagarNumberLabel(item.prompt, item.prompt.answer) }}.</strong> {{ item.prompt.note }}
               </p>
-              <p v-else-if="item.result.tier !== 'garbhagruh'" class="mt-1 text-sm">
+              <p v-else-if="item.result.tier !== 'rarest'" class="mt-1 text-sm">
                 Worth 100: {{ item.deepest.join(', ') }}
               </p>
             </li>
@@ -201,6 +247,7 @@
             <li>The first answer that counts is locked in. Spelling can be a little off.</li>
             <li>Answers everyone thinks of sink you 100 m. The rarest sink you 1,000 m.</li>
             <li>The last prompt is a date or a number from our mandir. The closer you are, the deeper you go.</li>
+            <li>On the way down you pass through the fourteen lokas, from Patal to Satyalok, 500 m each. Seven perfect answers bring you to Akshardham, beyond them all, where Purshottam Narayan resides.</li>
             <li>The clock keeps going if you leave, so start when you have a few minutes.</li>
             <li>The daily dive is the same for everyone and counts for the leaderboard. Unlimited is for practice.</li>
           </ul>
@@ -209,6 +256,11 @@
               <span>{{ tier.emoji }} {{ tier.name }}</span><span class="tabular-nums">{{ tier.points }}</span>
             </li>
           </ul>
+          <ol class="mt-3 grid grid-flow-col grid-cols-2 grid-rows-8 gap-x-4 gap-y-1 border-t border-[hsl(var(--border))] pt-3">
+            <li v-for="loka in SAGAR_LOKAS" :key="loka.name" class="flex justify-between gap-2">
+              <span>{{ loka.name }}</span><span class="tabular-nums">{{ loka.from.toLocaleString('en-GB') }} m</span>
+            </li>
+          </ol>
         </GameHowTo>
       </div>
 
@@ -233,15 +285,15 @@
 </template>
 
 <script setup lang="ts">
-import { IconCalendar, IconInfinity } from '@tabler/icons-vue'
+import { IconCalendar, IconChevronDown, IconInfinity, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-vue'
 import type SagarScene from '~/components/SagarScene.vue'
 import { formatElapsed } from '~/composables/useGameTimer'
 import { SAGAR_CATEGORY_LABELS } from '~/data/bhaktiSagar'
 import {
-  deepestSagarAnswers, pickSagarDive, pickUnlimitedDive, SAGAR_MAX_SCORE, SAGAR_PROMPTS_PER_DIVE, SAGAR_SECONDS,
+  deepestSagarAnswers, judgeSagarGuess, pickSagarDive, pickUnlimitedDive, SAGAR_MAX_SCORE, SAGAR_PROMPTS_PER_DIVE, SAGAR_SECONDS,
   SAGAR_TIERS, sagarNumberLabel, sagarTier, type SagarTierId
 } from '~/utils/bhaktiSagar'
-import { SAGAR_METRES_PER_POINT, sagarDepth } from '~/utils/bhaktiSagarDepth'
+import { SAGAR_LOKAS, SAGAR_METRES_PER_POINT, sagarDepth, sagarLoka } from '~/utils/bhaktiSagarDepth'
 import { ukDateId } from '~/utils/gameDay'
 
 definePageMeta({ key: route => route.fullPath })
@@ -251,11 +303,11 @@ const UNLIMITED = { path: DAILY, query: { mode: 'unlimited' } }
 const ENDLESS_KEY = 'bhakti-sagar-unlimited'
 /** Number prompts are about closeness, not rarity, so they get their own words. */
 const NUMBER_LINES: Partial<Record<SagarTierId, string>> = {
-  garbhagruh: 'Exactly right.',
-  pradakshina: 'So close.',
-  sabha: 'Not far off.',
-  shoes: 'In the right part of town.',
-  toran: 'A fair way out, but it counts.'
+  rarest: 'Exactly right.',
+  uncommon: 'So close.',
+  known: 'Not far off.',
+  common: 'In the right part of town.',
+  everyone: 'A fair way out, but it counts.'
 }
 
 const route = useRoute()
@@ -298,30 +350,51 @@ const typed = ref('')
 const shaking = ref(false)
 const depth = ref(0)
 const input = ref<HTMLInputElement | null>(null)
-const stage = ref<HTMLElement | null>(null)
+const nextButton = ref<HTMLButtonElement | null>(null)
+const slot = ref<HTMLElement | null>(null)
 const scene = ref<InstanceType<typeof SagarScene> | null>(null)
-const stageHeight = ref(0)
+/** The scene on the page between dives, and over the whole screen during one. */
+const restHeight = ref(0)
+const diveHeight = ref(0)
+const diveTop = ref(0)
+/** How far the resting scene was from the top and bottom of the screen, so a dive opens out from there. */
+const openFrom = ref({ top: 0, bottom: 0 })
+/** Covers the cut from the bottom of one dive to the top of the next. */
+const veiled = ref(false)
 const { submitted, markSubmitted } = useDailySubmitFlag('bhakti-sagar')
 const submitting = ref(false)
 const submitError = ref('')
 
+const resting = computed(() => dive.phase.value === 'intro' || dive.phase.value === 'done')
+const diving = computed(() => ready.value && !resting.value)
+/** The diver rests between the words at the top and whatever is docked at the bottom. */
 const diverY = computed(() => {
-  const height = stageHeight.value || 640
-  // On a short screen (keyboard open) it drops lower, to clear the question card.
-  return height - Math.max(44, Math.min(height * 0.235, height - 300))
+  if (diving.value) return diveHeight.value * 0.6
+  return (restHeight.value || 640) * (dive.phase.value === 'done' ? 0.66 : 0.75)
 })
 const secondsLeft = computed(() => Math.ceil(dive.msLeft.value / 1000))
+const hurry = computed(() => dive.phase.value === 'answer' && secondsLeft.value <= 5)
 const last = computed(() => dive.results.value.at(-1) || null)
 const lastPrompt = computed(() => dive.prompts.value[dive.results.value.length - 1] || null)
 const lastTier = computed(() => sagarTier(last.value?.tier))
-/** The score, holding back an answer's points until the camera has shown them. */
-const shownScore = computed(() => dive.phase.value === 'sinking' ? dive.score.value - (last.value?.points || 0) : dive.score.value)
 const lineBase = computed(() => {
   if (dive.phase.value === 'answer') return dive.score.value * SAGAR_METRES_PER_POINT
   if (dive.phase.value === 'sinking' || dive.phase.value === 'reveal') return (dive.score.value - (last.value?.points || 0)) * SAGAR_METRES_PER_POINT
   return null
 })
 const landed = computed(() => dive.phase.value === 'reveal' ? last.value?.tier ?? null : null)
+/** Lokas the open prompt would take as an answer, so the scene does not give them away. */
+const secretLokas = computed(() => {
+  const prompt = dive.phase.value === 'answer' ? dive.prompt.value : null
+  if (prompt?.kind !== 'list') return []
+  return SAGAR_LOKAS.map(loka => loka.name).filter(name => judgeSagarGuess(prompt, name).status === 'hit')
+})
+const finalLoka = computed(() => sagarLoka(dive.score.value * SAGAR_METRES_PER_POINT))
+/** The loka just reached, or null when the last answer stayed in the same one. */
+const newLoka = computed(() => {
+  const before = sagarLoka((dive.score.value - (last.value?.points || 0)) * SAGAR_METRES_PER_POINT)
+  return dive.results.value.length === 1 || finalLoka.value !== before ? finalLoka.value : null
+})
 const placeholder = computed(() => {
   const prompt = dive.prompt.value
   if (prompt?.kind !== 'number') return 'Type your answer'
@@ -333,10 +406,11 @@ const review = computed(() => dive.prompts.value.map((prompt, i) => {
 }))
 const emojiRow = computed(() => dive.results.value.map(result => sagarTier(result.tier)?.emoji || '▫️').join(''))
 
-function pipColor(i: number) {
-  if (i > dive.results.value.length - (dive.phase.value === 'sinking' ? 2 : 1)) return undefined
-  return sagarTier(dive.results.value[i]?.tier)?.color || 'rgba(255, 255, 255, 0.35)'
-}
+/** Points for each prompt, null until the camera has shown them. */
+const drops = computed(() => Array.from({ length: SAGAR_PROMPTS_PER_DIVE }, (_, i) => {
+  const shown = dive.results.value.length - (dive.phase.value === 'sinking' ? 1 : 0)
+  return i < shown ? dive.results.value[i]!.points : null
+}))
 
 function saveEndless() {
   try {
@@ -355,16 +429,20 @@ function focusInput(numeric: boolean) {
 }
 
 function begin() {
-  if (playedElsewhere.value) return
+  // The button is still there for a moment as it fades, so a double tap must not start over.
+  if (playedElsewhere.value || !resting.value) return
   newBest.value = false
   typed.value = ''
   sound.unlock()
   sound.play('splash')
+  veiled.value = dive.phase.value === 'done'
+  const at = slot.value?.getBoundingClientRect()
+  openFrom.value = { top: Math.max(0, Math.round(at?.top ?? 0)), bottom: Math.max(0, Math.round(window.innerHeight - (at?.bottom ?? 0))) }
   dive.begin()
   focusInput(false)
-  void scene.value?.jump(null)
+  scene.value?.jump(null)
+  scene.value?.nudge(at?.top ?? 0)
   void scene.value?.sink(0)
-  stage.value?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
 
 function submit() {
@@ -387,23 +465,32 @@ function goOn() {
   dive.next()
   typed.value = ''
   if (dive.phase.value === 'answer') focusInput(dive.prompt.value?.kind === 'number')
-  else input.value?.blur()
+}
+
+function crossed(line: number) {
+  sound.play('depth', line)
+  sound.buzz(8)
 }
 
 watch(dive.phase, async (phase) => {
   if (phase === 'answer') typed.value = ''
   if (phase !== 'sinking') return
+  // Puts a phone's keyboard away, so the whole screen is there for the fall.
+  input.value?.blur()
   const points = last.value?.points || 0
   if (points) sound.play('splash')
   else sound.play('lose')
   await scene.value?.sink(dive.score.value * SAGAR_METRES_PER_POINT)
   if (dive.phase.value !== 'sinking') return
-  if (last.value?.tier === 'garbhagruh') {
-    sound.play('garbhagruh')
+  if (last.value?.tier === 'rarest') {
+    sound.play('rarest')
     sound.buzz([20, 40, 20, 40, 60])
   }
   revealedAt = Date.now()
   dive.settle()
+  // So a keyboard player can press Return to go on.
+  await nextTick()
+  nextButton.value?.focus({ preventScroll: true })
 }, { flush: 'post' })
 
 watch(secondsLeft, (now, before) => {
@@ -453,7 +540,7 @@ function formatBoardScore(entry: { score?: number; timeMs?: number }) {
 function shareResult() {
   void share([
     unlimited ? `Bhakti Sagar · unlimited dive #${endless.value.dives}` : 'Bhaktiras Bhakti Sagar',
-    `I went ${sagarDepth(dive.score.value)} deep 🛕`,
+    `I reached ${finalLoka.value.name}, ${sagarDepth(dive.score.value)} deep 🛕`,
     '',
     emojiRow.value,
     '',
@@ -461,20 +548,26 @@ function shareResult() {
   ].join('\n'))
 }
 
-const resting = computed(() => dive.phase.value === 'intro' || dive.phase.value === 'done')
-
-/**
- * Fits the scene to what is showing: under the site's header before a dive, then
- * the whole screen, shrinking to sit above a phone's keyboard.
- */
+/** Fits the scene under the page's bars between dives, and to whatever a phone's keyboard leaves during one. */
 function fit() {
-  const above = resting.value && stage.value
-    ? stage.value.getBoundingClientRect().top + window.scrollY
-    : window.innerWidth >= 768 ? 130 : 53
-  const room = (window.visualViewport?.height || window.innerHeight) - above
-  stageHeight.value = Math.round(Math.min(760, Math.max(340, room)))
+  const view = window.visualViewport
+  const tall = view?.height || window.innerHeight
+  diveHeight.value = Math.round(Math.max(270, tall))
+  diveTop.value = Math.round(view?.offsetTop || 0)
+  if (diving.value || !slot.value) return
+  const above = slot.value.getBoundingClientRect().top + window.scrollY
+  // After a dive, a little of the answers shows underneath.
+  restHeight.value = Math.round(Math.min(880, Math.max(480, tall - above - (dive.phase.value === 'done' ? 64 : 0))))
 }
-watch(resting, fit, { flush: 'post' })
+watch(diving, (now) => {
+  if (!now) {
+    window.scrollTo(0, 0)
+    fit()
+    scene.value?.nudge(-(slot.value?.getBoundingClientRect().top ?? 0))
+  } else fit()
+}, { flush: 'post' })
+// The page behind must not scroll while a dive covers it.
+useHead({ bodyAttrs: { class: computed(() => diving.value ? 'overflow-hidden' : '') } })
 
 // An "add to your phone" card must not cover the question while the clock runs.
 const { held: promptsHeld } = useAppPrompts()
@@ -488,6 +581,7 @@ onMounted(async () => {
   } catch {}
   fit()
   window.visualViewport?.addEventListener('resize', fit)
+  window.visualViewport?.addEventListener('scroll', fit)
   window.addEventListener('resize', fit)
   dive.load()
   ready.value = true
@@ -496,6 +590,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   window.visualViewport?.removeEventListener('resize', fit)
+  window.visualViewport?.removeEventListener('scroll', fit)
   window.removeEventListener('resize', fit)
 })
 
@@ -503,53 +598,70 @@ usePageSeo('Bhakti Sagar', 'Name something, and the rarer your answer the deeper
 </script>
 
 <style scoped>
+.sagar-slot {
+  height: calc(100svh - 53px);
+  min-height: 480px;
+  background: #1d1150;
+}
 .sagar-stage {
   position: relative;
+  height: 100%;
   overflow: hidden;
-  height: min(calc(100svh - 53px), 760px);
-  scroll-margin-top: 53px;
   color: #fff;
-  background: #7cbdec;
+  background: #1d1150;
   isolation: isolate;
 }
-@media (min-width: 768px) {
-  .sagar-stage {
-    scroll-margin-top: 130px;
-  }
+.sagar-stage-dive {
+  position: fixed;
+  inset-inline: 0;
+  z-index: 60;
+  overscroll-behavior: none;
+  animation: sagar-open 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.sagar-diver {
+.sagar-veil {
   position: absolute;
-  left: 50%;
-  z-index: 3;
-  transform: translateX(-50%);
+  inset: 0;
+  z-index: 1;
+  background: #120a35;
+  animation: sagar-lift 0.7s ease-out forwards;
 }
-.sagar-float {
-  animation: sagar-float 2.6s ease-in-out infinite alternate;
+/* Keeps the words at the top readable over whatever is drifting past. */
+.sagar-shade {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 56%;
+  background: linear-gradient(rgba(13, 7, 52, 0.9), rgba(13, 7, 52, 0.66) 48%, transparent);
+  pointer-events: none;
 }
 .sagar-hud {
   position: absolute;
   inset: 0 0 auto;
-  z-index: 2;
+  z-index: 3;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  padding: 10px 16px 14px;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  background: linear-gradient(rgba(6, 22, 52, 0.75), transparent);
+  grid-template-columns: 40px 1fr 40px;
+  align-items: start;
+  max-width: 1080px;
+  margin-inline: auto;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 0;
 }
-.sagar-hud > :last-child {
-  text-align: right;
+.sagar-hud-drops {
+  grid-column: 1 / -1;
+  justify-content: center;
+  margin-top: 10px;
 }
-.sagar-pip {
-  width: 11px;
-  height: 11px;
-  border: 1.5px solid rgba(255, 255, 255, 0.75);
+.sagar-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
   border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  transition: background 0.2s ease;
 }
-.sagar-pip-open {
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+.sagar-icon:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
 .sagar-intro {
   position: absolute;
@@ -559,176 +671,384 @@ usePageSeo('Bhakti Sagar', 'Name something, and the rarer your answer the deeper
   pointer-events: none;
 }
 .sagar-title {
-  margin-top: 16px;
-  font-size: clamp(2rem, 10vw, 2.75rem);
+  margin-top: clamp(14px, 4.5vh, 40px);
+  font-size: clamp(2.625rem, 12vw, 4.25rem);
   font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.02em;
-  color: #fff;
-  text-shadow: 0 2px 14px rgba(10, 40, 90, 0.55);
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-shadow: 0 4px 30px rgba(29, 10, 70, 0.55);
+}
+/* The dot of the i is the drop from the Bhaktiras logo. */
+.sagar-title-i {
+  position: relative;
+}
+.sagar-title-i svg {
+  position: absolute;
+  top: 0.09em;
+  left: 50%;
+  color: #fdc500;
+  transform: translateX(-50%);
+  animation: sagar-dot 1s cubic-bezier(0.3, 1.5, 0.5, 1) 0.25s backwards;
 }
 .sagar-tagline {
-  margin-top: 5px;
-  font-weight: 600;
-  line-height: 1.35;
-  text-shadow: 0 1px 8px rgba(10, 40, 90, 0.7);
+  margin-top: 12px;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-shadow: 0 1px 12px rgba(29, 10, 70, 0.9);
 }
-.sagar-start {
+.sagar-foot {
   position: absolute;
-  inset: auto 0 8px;
+  inset: auto 14px calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  text-align: center;
   pointer-events: auto;
 }
 .sagar-note {
-  margin-top: 6px;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  text-shadow: 0 1px 6px rgba(0, 20, 50, 0.7);
+  margin-top: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 8px rgba(13, 7, 52, 0.9);
 }
 .sagar-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
-  padding: 0 24px;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0 30px;
   border-radius: 9999px;
-  background: linear-gradient(#ffd95c, #f7b51a);
-  color: #4a0a2b;
-  font-weight: 800;
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.65);
+  background: linear-gradient(#ffe384, #fdc500 60%, #f5ae00);
+  color: #2f0a4d;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 10px 40px -8px rgba(253, 197, 0, 0.6);
   touch-action: manipulation;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease;
+}
+.sagar-button:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 16px 48px -8px rgba(253, 197, 0, 0.8);
 }
 .sagar-button:active {
-  transform: translateY(1px);
+  transform: scale(0.97);
+}
+.sagar-button:focus-visible,
+.sagar-icon:focus-visible,
+.sagar-send:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }
 .sagar-button:disabled {
   opacity: 0.6;
 }
-.sagar-button-quiet {
-  background: rgba(255, 255, 255, 0.16);
+.sagar-button-quiet,
+.sagar-button-quiet:hover {
+  background: rgba(20, 11, 66, 0.86);
   color: #fff;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
 }
-.sagar-countdown {
+.sagar-nudge {
+  margin-right: -6px;
+  animation: sagar-nudge 1.1s ease-in-out infinite alternate;
+}
+/* Everything that takes its turn under the depth: the countdown, the question and the result. */
+.sagar-top {
   position: absolute;
-  top: 46px;
-  left: 50%;
-  z-index: 4;
-  padding: 14px 32px 10px;
-  border-radius: 22px;
-  background: rgba(10, 20, 58, 0.94);
+  inset: calc(112px + env(safe-area-inset-top, 0px)) 30px auto;
+  z-index: 2;
+  max-width: 600px;
+  margin-inline: auto;
   text-align: center;
+}
+.sagar-label {
+  color: #ffd76a;
+  font-size: 0.75rem;
   font-weight: 700;
-  white-space: nowrap;
-  transform: translateX(-50%);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+.sagar-ask {
+  margin-top: 8px;
+  font-size: clamp(1.5rem, 6.4vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.sagar-ask span {
+  display: inline-block;
+  animation: sagar-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 .sagar-countdown span {
   display: block;
-  font-size: 5rem;
+  font-size: 7rem;
   font-weight: 800;
-  line-height: 1.1;
-  color: #ffe08a;
-  animation: sagar-count 0.9s ease-out;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  color: #fff;
+  animation: sagar-count 1s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.sagar-card {
+.sagar-dock {
   position: absolute;
-  inset: 46px 12px auto;
-  z-index: 4;
-  max-width: 430px;
+  inset: auto 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  max-width: 540px;
   margin-inline: auto;
-  padding: 12px 14px 8px;
-  border-radius: 20px;
-  background: #fffdf7;
-  color: hsl(var(--foreground));
-  box-shadow: 0 0 0 3px rgba(247, 181, 26, 0.85), 0 20px 45px -18px rgba(0, 0, 0, 0.7);
-  transition: opacity 0.2s ease;
 }
-.sagar-card-hidden {
+/* Only here, or it would be seen fading away as the page loads. */
+.sagar-stage-dive .sagar-dock {
+  transition: opacity 0.3s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sagar-dock-hidden {
   opacity: 0;
+  transform: translateY(28px);
   pointer-events: none;
 }
-.sagar-chip {
-  padding: 2px 10px;
+.sagar-message {
+  min-height: 1.5rem;
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  color: #ffd9d2;
+  text-shadow: 0 1px 10px rgba(13, 7, 52, 1), 0 0 3px rgba(13, 7, 52, 0.9);
+}
+.sagar-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 7px;
   border-radius: 9999px;
-  background: hsl(var(--golden-100));
-  color: #7a1030;
-  font-size: 0.75rem;
+  background: rgba(15, 8, 56, 0.84);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 215, 106, 0.55), 0 14px 44px -12px rgba(5, 2, 25, 0.9);
+  transition: box-shadow 0.3s ease;
+}
+.sagar-bar:focus-within {
+  box-shadow: inset 0 0 0 2px #fdc500, 0 0 34px -4px rgba(253, 197, 0, 0.45), 0 14px 44px -12px rgba(5, 2, 25, 0.9);
+}
+.sagar-bar-hurry,
+.sagar-bar-hurry:focus-within {
+  box-shadow: inset 0 0 0 2px #ff7a6b, 0 0 34px -4px rgba(255, 110, 95, 0.6);
+}
+.sagar-clock {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  font-size: 1.125rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sagar-clock svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 3.5;
+  transform: rotate(-90deg);
+}
+.sagar-clock-left {
+  stroke: #fdc500;
+  stroke-dasharray: 100;
+  stroke-linecap: round;
+}
+.sagar-bar-hurry .sagar-clock {
+  color: #ffb3a8;
+  animation: sagar-beat 1s ease-in-out infinite;
+}
+.sagar-bar-hurry .sagar-clock-left {
+  stroke: #ff7a6b;
 }
 .sagar-input {
   min-width: 0;
+  height: 100%;
   flex: 1;
-  height: 48px;
-  padding: 0 14px;
-  border: 2px solid hsl(var(--golden-200));
-  border-radius: 14px;
-  background: #fff;
-  font-size: 1.0625rem;
+  background: transparent;
+  color: #fff;
+  font-size: 1.1875rem;
   font-weight: 600;
+  caret-color: #fdc500;
+}
+.sagar-input::placeholder {
+  color: rgba(255, 255, 255, 0.62);
+  font-weight: 500;
+}
+.sagar-input::selection {
+  background: #fdc500;
+  color: #2f0a4d;
 }
 .sagar-input:focus {
-  border-color: hsl(var(--primary));
   outline: none;
 }
 .sagar-send {
-  height: 48px;
-  padding: 0 18px;
-  border-radius: 14px;
-  background: hsl(var(--primary));
-  color: #fff;
+  flex: none;
+  height: 50px;
+  padding: 0 24px;
+  border-radius: 9999px;
+  background: linear-gradient(#ffe384, #fdc500 60%, #f5ae00);
+  color: #2f0a4d;
   font-weight: 700;
+  touch-action: manipulation;
+  transition: transform 0.2s ease;
+}
+.sagar-send:active {
+  transform: scale(0.94);
 }
 .sagar-shake {
-  animation: sagar-shake 0.35s ease;
+  animation: sagar-shake 0.4s ease;
 }
-.sagar-reveal {
+/* The answer goes down with the diver. */
+.sagar-word {
   position: absolute;
-  inset: 46px 14px auto;
-  z-index: 4;
-  max-width: 400px;
-  margin-inline: auto;
-  padding: 14px 18px 16px;
-  border-radius: 22px;
-  background: rgba(10, 20, 58, 0.94);
-  text-align: center;
-  box-shadow: inset 0 0 0 1.5px rgba(255, 224, 138, 0.55), 0 20px 45px -18px rgba(0, 0, 0, 0.8);
+  top: 34px;
+  left: 0;
+  max-width: 100vw;
+  padding: 20px 28px;
+  overflow: hidden;
+  color: #ffe08a;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 0 22px rgba(253, 197, 0, 0.75), 0 1px 8px rgba(13, 7, 52, 0.9);
+  transform: translateX(-50%);
+}
+.sagar-result > * {
+  animation: sagar-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+.sagar-result > :nth-child(2) { animation-delay: 0.06s; }
+.sagar-result > :nth-child(3) { animation-delay: 0.14s; }
+.sagar-result > :nth-child(4) { animation-delay: 0.22s; }
+.sagar-result > :nth-child(n + 5) { animation-delay: 0.3s; }
+.sagar-result-answer {
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 .sagar-points {
-  font-size: 3rem;
+  font-size: clamp(4.5rem, 21vw, 6.5rem);
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 60px currentColor;
 }
-.sagar-pop-enter-active {
-  transition: opacity 0.2s ease, transform 0.4s cubic-bezier(0.2, 1.3, 0.4, 1);
+.sagar-tier {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
 }
-.sagar-pop-leave-active {
-  transition: opacity 0.12s ease;
+.sagar-line {
+  max-width: 25rem;
+  margin: 8px auto 0;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.45;
+  text-wrap: balance;
 }
-.sagar-pop-enter-from {
+.sagar-line strong {
+  color: #ffe08a;
+}
+.sagar-done {
+  top: clamp(20px, 5vh, 48px);
+}
+.sagar-done .sagar-points {
+  font-size: clamp(3.75rem, 17vw, 5.5rem);
+}
+/* A phone with its keyboard open. The header still names the loka. */
+.sagar-short :deep(.sagar-loka span) {
+  display: none;
+}
+.sagar-short .sagar-hud {
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+}
+.sagar-short .sagar-hud-drops {
+  margin-top: 5px;
+}
+.sagar-short .sagar-top {
+  top: calc(80px + env(safe-area-inset-top, 0px));
+}
+.sagar-short .sagar-ask {
+  margin-top: 3px;
+  font-size: 1.25rem;
+}
+.sagar-short .sagar-countdown span {
+  font-size: 4rem;
+}
+.sagar-short .sagar-dock {
+  bottom: 8px;
+}
+.sagar-short .sagar-message {
+  margin-bottom: 3px;
+}
+.sagar-short .sagar-bar {
+  height: 58px;
+}
+.sagar-short .sagar-points {
+  font-size: 3.25rem;
+}
+.sagar-fade-enter-active {
+  transition: opacity 0.35s ease;
+}
+.sagar-fade-leave-active {
+  transition: opacity 0.18s ease;
+}
+.sagar-fade-enter-from,
+.sagar-fade-leave-to {
   opacity: 0;
-  transform: translateY(14px) scale(0.94);
 }
-.sagar-pop-leave-to {
+.sagar-word-enter-active {
+  transition: opacity 0.3s ease, transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sagar-word-leave-active {
+  transition: opacity 0.25s ease, transform 0.35s ease-in;
+}
+.sagar-word-enter-from {
   opacity: 0;
+  transform: translate(-50%, 150px) scale(0.9);
 }
-@keyframes sagar-float {
-  from { transform: translateY(-5px) rotate(-4deg); }
-  to { transform: translateY(6px) rotate(4deg); }
+.sagar-word-leave-to {
+  opacity: 0;
+  transform: translate(-50%, -70px) scale(0.8);
+}
+@keyframes sagar-open {
+  from { clip-path: inset(var(--open-top, 0) 0 var(--open-bottom, 0)); }
+  to { clip-path: inset(0); }
+}
+@keyframes sagar-lift {
+  to { opacity: 0; }
+}
+@keyframes sagar-rise {
+  from { opacity: 0; transform: translateY(18px); }
+}
+@keyframes sagar-dot {
+  from { opacity: 0; transform: translate(-50%, -60px); }
+}
+@keyframes sagar-nudge {
+  to { transform: translateY(4px); }
 }
 @keyframes sagar-count {
-  from { opacity: 0; transform: scale(1.7); }
-  30% { opacity: 1; }
-  to { transform: scale(1); }
+  from { opacity: 0; transform: scale(1.9); }
+  40% { opacity: 1; }
+}
+@keyframes sagar-beat {
+  50% { transform: scale(1.12); }
 }
 @keyframes sagar-shake {
-  20%, 60% { transform: translateX(-7px); }
-  40%, 80% { transform: translateX(7px); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sagar-float,
-  .sagar-countdown span,
-  .sagar-shake {
-    animation: none;
+  .sagar-stage,
+  .sagar-stage * {
+    animation: none !important;
+    transition: none !important;
   }
 }
 </style>

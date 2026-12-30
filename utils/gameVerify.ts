@@ -242,6 +242,6 @@ export function replayBhaktiSagar(dateId: string, answers: unknown) {
   const results = scoreSagarDive(prompts, given)
   return {
     score: results.reduce((sum, result) => sum + result.points, 0),
-    garbhagruh: results.filter(result => result.tier === 'garbhagruh').length
+    rarest: results.filter(result => result.tier === 'rarest').length
   }
 }

@@ -233,7 +233,11 @@ be replayed (the clock pauses in the background), so they stay the browser's, wi
 number. Rarer answers score more and sink deeper. `data/bhaktiSagar.ts` holds the prompts,
 with every answer placed by hand in one of six rarity tiers; there is no admin editor yet.
 `utils/bhaktiSagar.ts` judges spelling and deals the dives, `useSagarDive` runs one, and
-`SagarScene` draws it. Unlimited dives stay on the device and skip that day's daily prompts.
+`SagarScene` draws it: one loop there moves the layers, the diver and the canvas of small
+drops (`utils/sagarParticles.ts`). A dive fills the screen, over the site's own bars. Unlimited dives stay on the device and skip that day's daily prompts.
+The depth is the fourteen lokas, 500 m each from Patal to Satyalok, and a perfect 7,000 m
+reaches Akshardham, beyond them (`SAGAR_LOKAS` in `utils/bhaktiSagarDepth.ts`). A loka's name
+is hidden while the open prompt would accept it as an answer.
 
 **Missed days.** `/play` lists the last seven days; each puzzle opens a past day with
 `?day=` (`usePlayDay`). A missed day keeps its own progress and never reaches the

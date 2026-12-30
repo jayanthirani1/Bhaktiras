@@ -17,7 +17,7 @@ export type GameSound =
   | 'lose'
   | 'splash'
   | 'depth'
-  | 'garbhagruh'
+  | 'rarest'
   | 'temple-bell'
 
 const MUTED_KEY = 'bhaktiras:game-sound-muted'
@@ -118,7 +118,7 @@ function render(sound: GameSound, step = 0) {
     tone(180, t + 0.04, 0.4, 0.07, 'sine', 70)
   } else if (sound === 'depth') {
     bell([294, 330, 392, 440, 523, 587][Math.min(step, 5)]!, t, 0.07, 1)
-  } else if (sound === 'garbhagruh') {
+  } else if (sound === 'rarest') {
     ;[523, 659, 784, 1047, 1319].forEach((f, i) => bell(f, t + i * 0.14, 0.09, 1.8))
     bell(262, t, 0.14, 3)
   } else if (sound === 'temple-bell') {

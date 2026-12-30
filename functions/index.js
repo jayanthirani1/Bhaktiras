@@ -96,8 +96,8 @@ const GAME_ACHIEVEMENTS = {
     // Ten metres a point.
     { id: 'bhakti-sagar-3000m', when: ({ score }) => score >= 300 },
     { id: 'bhakti-sagar-5000m', when: ({ score }) => score >= 500 },
-    { id: 'bhakti-sagar-garbhagruh', when: ({ bhaktiSagarGarbhagruh }) => bhaktiSagarGarbhagruh >= 1 },
-    { id: 'bhakti-sagar-garbhagruh-25', when: ({ bhaktiSagarGarbhagruh }) => bhaktiSagarGarbhagruh >= 25 }
+    { id: 'bhakti-sagar-rarest', when: ({ bhaktiSagarRarest }) => bhaktiSagarRarest >= 1 },
+    { id: 'bhakti-sagar-rarest-25', when: ({ bhaktiSagarRarest }) => bhaktiSagarRarest >= 25 }
   ],
   streak: [
     { id: 'streak-7', when: ({ longestStreak }) => longestStreak >= 7 },
@@ -312,7 +312,7 @@ function applyGameStats(game, candidate, stats, today) {
     if (candidate.hintsUsed === 0) bumpOncePerDay(stats, 'rasRaniNoHints', 'rasRaniNoHintsDate', today)
   } else if (game === 'bhakti-sagar') {
     if (stats.bhaktiSagarDivesDate !== today) {
-      stats.bhaktiSagarGarbhagruh = (Number(stats.bhaktiSagarGarbhagruh) || 0) + candidate.garbhagruh
+      stats.bhaktiSagarRarest = (Number(stats.bhaktiSagarRarest) || 0) + candidate.rarest
     }
     bumpOncePerDay(stats, 'bhaktiSagarDives', 'bhaktiSagarDivesDate', today)
   }
@@ -1245,12 +1245,12 @@ async function handleGameAchievements(request) {
     }
   } else if (game === 'bhakti-sagar') {
     const score = intInRange(request.data?.score, 0, 700)
-    const garbhagruh = intInRange(request.data?.garbhagruh, 0, 7)
+    const rarest = intInRange(request.data?.rarest, 0, 7)
     const timeMs = intInRange(request.data?.timeMs, MIN_TIMED_PLAY_MS, 86_400_000)
-    if (score == null || garbhagruh == null || timeMs == null) {
+    if (score == null || rarest == null || timeMs == null) {
       throw new HttpsError('invalid-argument', 'Invalid Bhakti Sagar dive.')
     }
-    Object.assign(candidate, { score, garbhagruh, timeMs })
+    Object.assign(candidate, { score, rarest, timeMs })
     if (score > 0) {
       crownSpecs.push({
         id: 'bhakti-sagar-deepest',
@@ -1550,12 +1550,12 @@ async function replayDailyGame(db, game, dateId, data) {
       }
     }
     if (game === 'bhakti-sagar') {
-      const { score, garbhagruh } = V.replayBhaktiSagar(dateId, proof.answers)
+      const { score, rarest } = V.replayBhaktiSagar(dateId, proof.answers)
       return {
         score,
         timeMs,
         detail: `${(score * 10).toLocaleString('en-GB')} m`,
-        verified: { score, garbhagruh, timeMs }
+        verified: { score, rarest, timeMs }
       }
     }
   } catch (error) {
