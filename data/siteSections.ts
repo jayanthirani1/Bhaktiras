@@ -65,6 +65,14 @@ export const SITE_SECTION_CATALOG: Array<Omit<SiteSectionContent, 'visible' | 'o
     paths: ['/play']
   },
   {
+    // One game on its own. Its id is the game's slug, which is how the Games
+    // page, the daily count and achievements know to leave it out.
+    id: 'bhakti-sagar',
+    label: 'Bhakti Sagar',
+    description: 'Just this game, daily and unlimited. Scores and medals are kept for when it comes back.',
+    paths: ['/play/bhakti-sagar']
+  },
+  {
     // Ships switched off: the shop opens when the Souvenir team is ready,
     // by an admin turning it on here — not on the deploy that carries it.
     id: 'shop',
@@ -147,8 +155,15 @@ export function pathMatchesPrefix(prefix: string, path: string): boolean {
   return clean === prefix || clean.startsWith(`${prefix}/`)
 }
 
+/** Every section covering a route: a game's own page sits in Games and in that game's section. */
+export function sectionsForPath(sections: SiteSectionContent[], path: string): SiteSectionContent[] {
+  return sections.filter(section => section.paths.some(prefix => pathMatchesPrefix(prefix, path)))
+}
+
+/** The section that decides a route: any one covering it that is switched off wins. */
 export function sectionForPath(sections: SiteSectionContent[], path: string): SiteSectionContent | null {
-  return sections.find(section => section.paths.some(prefix => pathMatchesPrefix(prefix, path))) ?? null
+  const covering = sectionsForPath(sections, path)
+  return covering.find(section => !section.visible) ?? covering[0] ?? null
 }
 
 /**

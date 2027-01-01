@@ -77,7 +77,7 @@
 
       <template v-else>
         <section
-          v-for="group in achievements.groupedAchievements.value"
+          v-for="group in groups"
           :key="group.id"
           class="card-surface mt-5 p-5 sm:p-6"
         >
@@ -131,9 +131,14 @@ const auth = useAuth()
 const achievements = useAchievements()
 const resetLabel = nextUkMonthCrownResetLabel()
 
+// A game an admin has switched off takes its medals and crown off this page with it.
+const { isSectionVisible } = useSiteContent()
+const groups = computed(() => achievements.groupedAchievements.value.filter(group => isSectionVisible(group.id)))
+
 const crownSections = computed(() => {
-  const allTime = CROWN_DEFINITIONS.filter(def => def.scope === 'all-time')
-  const monthly = CROWN_DEFINITIONS.filter(def => def.scope !== 'all-time')
+  const crowns = CROWN_DEFINITIONS.filter(def => isSectionVisible(def.game))
+  const allTime = crowns.filter(def => def.scope === 'all-time')
+  const monthly = crowns.filter(def => def.scope !== 'all-time')
   return [
     {
       id: 'all-time',

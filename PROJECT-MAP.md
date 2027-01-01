@@ -393,6 +393,10 @@ available" screen instead of mounting. The sections themselves are code
 (`data/siteSections.ts`) — Firestore stores only the switches, so a stored document can
 never resurrect a page this build does not have.
 
+**Bhakti Sagar has its own switch** there. A section whose id is a game's slug hides just that
+game: its page, its row on `/play`, the "x of 7" counts, and its medals and crown on the
+achievements page. Nothing is deleted. Another game needs only its own catalogue entry.
+
 The gate is enforced in one place — `useContentGate` in `layouts/default.vue` — and the
 switches are cached in `localStorage`, so a repeat visitor never sees a hidden section
 flash up while Firestore answers.
