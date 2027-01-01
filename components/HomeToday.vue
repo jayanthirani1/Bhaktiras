@@ -33,13 +33,13 @@
         <span class="min-w-0 flex-1">
           <span class="block font-semibold text-[hsl(var(--primary))]">Today’s games</span>
           <span class="mt-0.5 block text-sm tabular-nums text-[hsl(var(--muted-foreground))]">
-            <template v-if="doneCount === DAILY_PLAY_GAMES.length">All {{ DAILY_PLAY_GAMES.length }} played — see you tomorrow</template>
-            <template v-else-if="doneCount">{{ doneCount }} of {{ DAILY_PLAY_GAMES.length }} played</template>
-            <template v-else>{{ DAILY_PLAY_GAMES.length }} new puzzles waiting</template>
+            <template v-if="doneCount === dailyGames.length">All {{ dailyGames.length }} played — see you tomorrow</template>
+            <template v-else-if="doneCount">{{ doneCount }} of {{ dailyGames.length }} played</template>
+            <template v-else>{{ dailyGames.length }} new puzzles waiting</template>
           </span>
-          <span class="mt-2 grid max-w-[10rem] gap-1" :style="{ gridTemplateColumns: `repeat(${DAILY_PLAY_GAMES.length}, minmax(0, 1fr))` }" aria-hidden="true">
+          <span class="mt-2 grid max-w-[10rem] gap-1" :style="{ gridTemplateColumns: `repeat(${dailyGames.length}, minmax(0, 1fr))` }" aria-hidden="true">
             <span
-              v-for="slug in DAILY_PLAY_GAMES"
+              v-for="slug in dailyGames"
               :key="slug"
               class="h-1 rounded-full"
               :class="done[slug] ? 'bg-[hsl(var(--golden-500))]' : 'bg-[hsl(var(--muted))]'"
@@ -68,7 +68,9 @@ const showNiyams = computed(() => isSectionVisible('niyams'))
 const showGames = computed(() => isSectionVisible('games'))
 
 const { done } = usePlayCompletion(DAILY_PLAY_GAMES)
-const doneCount = computed(() => DAILY_PLAY_GAMES.filter(slug => done.value[slug]).length)
+/** Today's games, without any an admin has switched off. */
+const dailyGames = computed(() => DAILY_PLAY_GAMES.filter(slug => isSectionVisible(slug)))
+const doneCount = computed(() => dailyGames.value.filter(slug => done.value[slug]).length)
 
 /**
  * The streak is only written when someone opens Games, so a record from an

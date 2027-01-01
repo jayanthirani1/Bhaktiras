@@ -65,13 +65,13 @@
         <div class="flex items-baseline justify-between gap-3">
           <h2 class="text-base font-semibold">Today’s puzzles</h2>
           <p class="text-sm tabular-nums text-[hsl(var(--muted-foreground))]">
-            <template v-if="dailyDoneCount === DAILY_PLAY_GAMES.length">All {{ DAILY_PLAY_GAMES.length }} done — see you tomorrow</template>
-            <template v-else><span class="font-semibold text-[hsl(var(--primary))]">{{ dailyDoneCount }}</span> of {{ DAILY_PLAY_GAMES.length }} done</template>
+            <template v-if="dailyDoneCount === dailyGames.length">All {{ dailyGames.length }} done — see you tomorrow</template>
+            <template v-else><span class="font-semibold text-[hsl(var(--primary))]">{{ dailyDoneCount }}</span> of {{ dailyGames.length }} done</template>
           </p>
         </div>
-        <div class="mt-2 grid gap-1" :style="{ gridTemplateColumns: `repeat(${DAILY_PLAY_GAMES.length}, minmax(0, 1fr))` }" aria-hidden="true">
+        <div class="mt-2 grid gap-1" :style="{ gridTemplateColumns: `repeat(${dailyGames.length}, minmax(0, 1fr))` }" aria-hidden="true">
           <span
-            v-for="slug in DAILY_PLAY_GAMES"
+            v-for="slug in dailyGames"
             :key="slug"
             class="h-1.5 rounded-full transition-colors"
             :class="done[slug] ? 'bg-[hsl(var(--golden-500))]' : 'bg-[hsl(var(--muted))]'"
@@ -207,10 +207,14 @@ const allGames: Array<{
   { slug: 'ras-rani', title: 'Ras Rani 🍯', description: 'One nectar drop per row, column and colour. Easy 7×7, Medium 8–9×9 and Difficult 10–11×11 rotate daily.', icon: NectarIcon, href: '/play/ras-rani', tile: 'bg-amber-100 text-amber-700' },
   { slug: 'bhakti-sagar', title: 'Bhakti Sagar', description: 'Name something, and the rarer your answer the deeper you sink. A new dive each day, plus unlimited.', icon: IconRipple, href: '/play/bhakti-sagar', tile: 'bg-cyan-100 text-cyan-800' },
 ]
-const games = allGames.filter(game => !game.testOnly || showPrototypeGames())
+const { isSectionVisible } = useSiteContent()
+/** A game with its own switch under Content → Sections drops out when that is off. */
+const games = computed(() => allGames.filter(game =>
+  (!game.testOnly || showPrototypeGames()) && isSectionVisible(game.slug)))
+const dailyGames = computed(() => DAILY_PLAY_GAMES.filter(slug => isSectionVisible(slug)))
 
-const { done, results } = usePlayCompletion(games.map(g => g.slug))
-const dailyDoneCount = computed(() => DAILY_PLAY_GAMES.filter(slug => done.value[slug]).length)
+const { done, results } = usePlayCompletion(allGames.map(g => g.slug))
+const dailyDoneCount = computed(() => dailyGames.value.filter(slug => done.value[slug]).length)
 
 const missedDays = missedDayIds().map((id, i) => ({
   id,
@@ -233,5 +237,5 @@ function resultLine(slug: PlayGameSlug) {
   return parts.length ? parts.join(' · ') : 'Come back tomorrow for a new challenge'
 }
 
-usePageSeo('Games', 'Daily satsang games — Wordle, Crossword, Connections, 1% Club, Surya Chandra, Ras Rani and Bhakti Sagar.')
+usePageSeo('Games', `Daily satsang games: ${games.value.map(game => game.title.replace(' 🍯', '')).join(', ')}.`)
 </script>

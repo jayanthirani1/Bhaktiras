@@ -1,4 +1,4 @@
-import { sectionForPath } from '~/data/siteSections'
+import { sectionForPath, sectionsForPath } from '~/data/siteSections'
 
 export interface ContentGateState {
   title: string
@@ -25,11 +25,14 @@ export function useContentGate() {
     const section = sectionForPath(sections.value, path)
     if (!section || section.visible) return null
 
+    // A single hidden game sends people back to Games rather than all the way home.
+    const parent = sectionsForPath(sections.value, path).find(item => item.visible)
+
     return {
       title: `${section.label} isn’t available`,
       message: 'This part of Bhaktiras is switched off at the moment. Everything else is still here.',
-      backTo: '/',
-      backLabel: 'Back to home'
+      backTo: parent?.paths[0] ?? '/',
+      backLabel: `Back to ${parent?.label ?? 'home'}`
     }
   })
 
