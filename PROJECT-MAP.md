@@ -254,6 +254,13 @@ through the phone's share sheet, or copies it.
 caches hashed build files and game images, and serves the last good copy of a page when
 the network is down. Pages always try the network first.
 
+**Staying current.** An app left open checks again when someone returns to it and every five
+minutes (`plugins/keep-fresh.client.ts`). Admin settings (sections, navigation, the Shop's
+opening time) apply on the spot. A new build, spotted through `/version.json`
+(`scripts/writeVersionFile.mjs`), reloads the app once, on return to a read-only page or on
+moving between pages, and never during a game, the basket, a form or admin
+(`utils/appFreshness.ts`).
+
 ### The Haar Trail (escape room)
 Puzzle 7 of the escape room, not linked from anywhere. **Four quick taps on Seva in the
 navigation bar** open `/haar`: the first tap goes to `/seva` as usual, and tapping the link you

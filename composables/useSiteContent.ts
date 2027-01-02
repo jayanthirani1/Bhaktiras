@@ -162,6 +162,27 @@ export function useSiteContent() {
     return inFlight
   }
 
+  /**
+   * Reads the admin's settings again in an app that is already open.
+   *
+   * Unlike `fetchContent`, a failed read changes nothing: what is on screen was
+   * right a moment ago. `mayApply` is asked once the answer is in, because the
+   * person may have opened a game while it was on its way.
+   */
+  async function refreshContent(mayApply: () => boolean = () => true) {
+    const db = getDb()
+    if (!db) return
+    try {
+      const snap = await getDoc(doc(db, 'siteContent', SITE_CONTENT_DOC_ID))
+      if (!snap.exists() || !mayApply()) return
+      content.value = siteContentFromDocData(snap.data())
+      fromCms.value = true
+      writeShellCache(content.value)
+    } catch {
+      // The next check asks again.
+    }
+  }
+
   const isTestSite = useRuntimeConfig().public.appEnv === 'test'
   const sections = computed(() => withTestSitePreview(content.value.sections, isTestSite))
 
@@ -215,6 +236,7 @@ export function useSiteContent() {
     loading,
     ready,
     fromCms,
-    fetchContent
+    fetchContent,
+    refreshContent
   }
 }
