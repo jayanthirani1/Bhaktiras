@@ -786,7 +786,8 @@ service cloud.firestore {
         && id == 'main'
         && request.resource.data.keys().hasOnly([
           'bankAccountName', 'bankName', 'sortCode', 'accountNumber', 'intro',
-          'paymentInstructions', 'collectionInfo', 'terms', 'sizeGuideUrl', 'updatedAt'
+          'paymentInstructions', 'collectionInfo', 'terms', 'sizeGuideUrl',
+          'launchAt', 'launchHeadline', 'launchPreview', 'updatedAt'
         ])
         && shortText(request.resource.data, 'bankAccountName', 100)
         && shortText(request.resource.data, 'bankName', 100)
@@ -796,7 +797,13 @@ service cloud.firestore {
         && shortText(request.resource.data, 'paymentInstructions', 1000)
         && shortText(request.resource.data, 'collectionInfo', 1000)
         && shortText(request.resource.data, 'terms', 4000)
-        && shortText(request.resource.data, 'sizeGuideUrl', 1000);
+        && shortText(request.resource.data, 'sizeGuideUrl', 1000)
+        && shortText(request.resource.data, 'launchHeadline', 120)
+        && (!('launchAt' in request.resource.data)
+          || request.resource.data.launchAt == null
+          || request.resource.data.launchAt is timestamp)
+        && (!('launchPreview' in request.resource.data)
+          || request.resource.data.launchPreview in ['mystery', 'peek', 'hidden']);
       allow delete: if false;
     }
 

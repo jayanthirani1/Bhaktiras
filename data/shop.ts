@@ -5,6 +5,7 @@ import type {
   ShopOrderItem,
   ShopOrderStatus,
   ShopProduct,
+  ShopLaunchPreview,
   ShopSettings,
   ShopSize,
   ShopSizeGroup
@@ -69,10 +70,19 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   paymentInstructions: 'Please pay by bank transfer using your order reference, or pay at the mandir. Your order is confirmed once the Treasury team has received payment.',
   collectionInfo: 'Collect from the mandir during evening sabha, usually weekends 6–9pm. We will message you on WhatsApp when your items are ready.',
   terms: DEFAULT_SHOP_TERMS,
-  sizeGuideUrl: ''
+  sizeGuideUrl: '',
+  launchAt: null,
+  launchHeadline: 'Something special is coming',
+  launchPreview: 'mystery'
 }
 
-export const SHOP_SETTINGS_FIELDS: Array<{ key: Exclude<keyof ShopSettings, 'sizeGuideUrl'>; label: string; multiline?: boolean; maxLength: number; copy?: boolean }> = [
+export const SHOP_LAUNCH_PREVIEWS: Array<{ id: ShopLaunchPreview; label: string; hint: string }> = [
+  { id: 'mystery', label: 'Mystery', hint: 'Blurred photos; names and prices hidden' },
+  { id: 'peek', label: 'Sneak peek', hint: 'Everything shown, no ordering' },
+  { id: 'hidden', label: 'Countdown only', hint: 'No products until opening' }
+]
+
+export const SHOP_SETTINGS_FIELDS: Array<{ key: Exclude<keyof ShopSettings, 'sizeGuideUrl' | 'launchAt' | 'launchHeadline' | 'launchPreview'>; label: string; multiline?: boolean; maxLength: number; copy?: boolean }> = [
   { key: 'bankAccountName', label: 'Account name', maxLength: 100 },
   { key: 'bankName', label: 'Bank', maxLength: 100 },
   { key: 'sortCode', label: 'Sort code', maxLength: 20 },
@@ -100,7 +110,57 @@ export function shopSettingsFromSource(raw: unknown): ShopSettings {
   // and a link straight from a document.
   const guide = typeof data.sizeGuideUrl === 'string' ? data.sizeGuideUrl.trim() : ''
   out.sizeGuideUrl = /^https:\/\//.test(guide) ? guide : ''
+  out.launchAt = toDate(data.launchAt)
+  const headline = typeof data.launchHeadline === 'string' ? data.launchHeadline.trim() : ''
+  out.launchHeadline = headline || DEFAULT_SHOP_SETTINGS.launchHeadline
+  out.launchPreview = SHOP_LAUNCH_PREVIEWS.some(option => option.id === data.launchPreview)
+    ? data.launchPreview as ShopLaunchPreview
+    : DEFAULT_SHOP_SETTINGS.launchPreview
   return out
+}
+
+// --- Opening countdown ----------------------------------------------------
+
+export interface CountdownParts { days: number; hours: number; minutes: number; seconds: number }
+
+export function countdownParts(ms: number): CountdownParts {
+  const total = Math.max(0, Math.floor(ms / 1000))
+  return {
+    days: Math.floor(total / 86_400),
+    hours: Math.floor((total % 86_400) / 3_600),
+    minutes: Math.floor((total % 3_600) / 60),
+    seconds: total % 60
+  }
+}
+
+/** "14h 22m", or "2d 3h" further out, or "45s" at the very end. */
+export function countdownShort(ms: number): string {
+  const { days, hours, minutes, seconds } = countdownParts(ms)
+  if (days) return `${days}d ${hours}h`
+  if (hours) return `${hours}h ${minutes}m`
+  if (minutes) return `${minutes}m ${seconds}s`
+  return `${seconds}s`
+}
+
+/** "14:22:05", with days in front when there are any. */
+export function countdownClock(ms: number): string {
+  const { days, hours, minutes, seconds } = countdownParts(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${days ? `${days}d ` : ''}${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+}
+
+const launchFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true })
+const launchTimeFormat = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })
+const launchDayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'long' })
+
+/** "Sunday 3 January at 6:00 pm". */
+export function formatLaunch(date: Date): string {
+  return launchFormat.format(date)
+}
+
+/** "Sunday 6:00 pm", for short labels. */
+export function formatLaunchShort(date: Date): string {
+  return `${launchDayFormat.format(date)} ${launchTimeFormat.format(date)}`
 }
 
 export function shopTermsList(settings: ShopSettings): string[] {

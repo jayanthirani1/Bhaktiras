@@ -1,6 +1,29 @@
 <template>
   <div class="min-h-screen bg-[hsl(var(--background))] pb-40 pt-5 md:pt-8">
-    <div class="mx-auto max-w-5xl px-4">
+    <!-- Nothing below shows until the opening time has loaded: otherwise a
+         customer could glimpse the catalogue before the countdown replaces it. -->
+    <div v-if="!ready" class="mx-auto max-w-5xl px-4">
+      <p class="py-10 text-center text-sm text-[hsl(var(--muted-foreground))]">Loading the shop…</p>
+    </div>
+
+    <div v-else-if="showCountdown" class="mx-auto max-w-5xl px-4">
+      <div v-if="isShopUser" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[hsl(var(--golden-300))] bg-[hsl(var(--golden-50))] px-4 py-2.5 text-sm text-[hsl(var(--primary))]">
+        <span><strong>Viewing as a customer.</strong> This is what devotees see until opening.</span>
+        <button type="button" class="font-semibold underline" @click="viewAsCustomer = false">Back to preview</button>
+      </div>
+      <ShopLaunchCountdown />
+      <div v-if="isTestSite" class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+        <strong>Test site.</strong> Test orders can still be placed here before opening, from the preview.
+      </div>
+    </div>
+
+    <div v-else class="mx-auto max-w-5xl px-4">
+      <!-- The shop team sees the real shop before opening, to check it. -->
+      <div v-if="launchPending" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm text-amber-950">
+        <span class="inline-flex items-center gap-1.5"><IconEye class="h-4 w-4" aria-hidden="true" /><span><strong>Preview.</strong> Devotees see the countdown until {{ launchAt ? formatLaunch(launchAt) : '' }}. Orders open then.</span></span>
+        <button type="button" class="font-semibold underline" @click="viewAsCustomer = true">View as customer</button>
+      </div>
+      <ShopJustOpened v-if="justOpened" class="mb-4" />
       <!-- Compact header: products start near the top of the screen, and My
            orders is a button, not a link at the foot of the account page. -->
       <header class="flex items-center justify-between gap-3">
@@ -40,7 +63,12 @@
       </ClientOnly>
     </div>
 
-    <div class="mx-auto mt-5 max-w-5xl">
+    <div v-if="ready && showCountdown && preview === 'mystery' && products.length" class="mx-auto mt-8 max-w-5xl px-4 pb-6">
+      <ShopMysteryGrid :products="mysteryProducts" @open="openMystery" />
+    </div>
+
+    <div v-if="ready && (!showCountdown || preview === 'peek')" class="mx-auto mt-5 max-w-5xl">
+      <h2 v-if="showCountdown" class="mb-1 px-4 font-display text-xl font-semibold text-[hsl(var(--primary))]">Sneak peek</h2>
       <p v-if="loading && !products.length" class="px-4 text-center text-sm text-[hsl(var(--muted-foreground))]">Loading the shop…</p>
       <p v-else-if="error" role="alert" class="px-4 text-center text-sm text-red-600">{{ error }}</p>
       <div v-else-if="!products.length" class="card-surface mx-4 p-8 text-center">
@@ -113,7 +141,7 @@
 
     <!-- Basket bar: sits above the mobile tab bar. -->
     <ClientOnly>
-      <div v-if="basket.count.value" class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 px-4 pb-3 md:bottom-0 md:pb-6">
+      <div v-if="basket.count.value && !showCountdown" class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-40 px-4 pb-3 md:bottom-0 md:pb-6">
         <NuxtLink
           to="/shop/basket"
           class="mx-auto flex max-w-md items-center justify-between gap-3 rounded-full bg-[hsl(var(--primary))] px-5 py-3 text-white shadow-[0_16px_40px_-14px_hsl(var(--primary)/0.7)]"
@@ -127,14 +155,15 @@
       </div>
     </ClientOnly>
 
-    <ShopProductSheet :product="selected" @close="selected = null" />
+    <ShopProductSheet :product="selected" :locked="sheetLock" @close="selected = null" />
+    <ShopMysterySheet :product="mysterySelected" :index="mysteryIndex" @close="mysterySelected = null" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { IconChevronDown, IconReceipt, IconShoppingBag } from '@tabler/icons-vue'
+import { IconChevronDown, IconEye, IconReceipt, IconShoppingBag } from '@tabler/icons-vue'
 import type { ShopProduct } from '~/types'
-import { formatPence, priceLabel, windowLabel, windowState } from '~/data/shop'
+import { formatLaunch, formatLaunchShort, formatPence, priceLabel, windowLabel, windowState } from '~/data/shop'
 
 const { isLoggedIn, user } = useAuth()
 const isTestSite = useIsTestSite()
@@ -146,6 +175,28 @@ const route = useRoute()
 
 const activeCategory = ref('All')
 const selected = ref<ShopProduct | null>(null)
+
+// --- Opening countdown ------------------------------------------------------
+const { launchAt, pending: launchPending, justOpened, preview } = useShopLaunch()
+const { isShopUser } = useAdminAccess()
+const ready = ref(false)
+/** The shop team's "View as customer" switch while previewing before opening. */
+const viewAsCustomer = ref(false)
+/** Devotees see the countdown until opening; the shop team sees the shop. */
+const showCountdown = computed(() => launchPending.value && (!isShopUser.value || viewAsCustomer.value))
+/** Before opening, a product can be looked at but not added (Sneak peek). */
+const sheetLock = computed(() => launchPending.value && showCountdown.value && launchAt.value
+  ? `Opens ${formatLaunchShort(launchAt.value)}`
+  : '')
+
+const mysterySelected = ref<ShopProduct | null>(null)
+const mysteryIndex = ref(0)
+/** Mystery items in shop order, numbered 1…n across categories. */
+const mysteryProducts = computed(() => visibleGroups.value.flatMap(group => group.products))
+function openMystery(product: ShopProduct, index: number) {
+  mysteryIndex.value = index
+  mysterySelected.value = product
+}
 
 /** What can be ordered now comes first; not-yet-open next; closed last. */
 const WINDOW_RANK = { open: 0, upcoming: 1, closed: 2 } as const
@@ -183,9 +234,13 @@ watch(categories, (list) => {
 watch(() => user.value?.uid, () => { void loadMyOrders() })
 
 onMounted(async () => {
-  await Promise.all([load(true), loadSettings()])
+  // The opening time is read fresh, so a change in Shop settings shows at once.
+  await Promise.all([load(true), loadSettings(true)])
+  ready.value = true
   // A shared link straight to one item: /shop?item=<id>
   const item = typeof route.query.item === 'string' ? route.query.item : ''
+  // Before opening, a link to one item must not reveal a mystery item.
+  if (item && showCountdown.value && preview.value !== 'peek') return
   if (item) selected.value = products.value.find(product => product.id === item) ?? null
 })
 

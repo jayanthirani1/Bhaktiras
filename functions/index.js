@@ -2596,6 +2596,22 @@ async function placeOrder(request, mode) {
   if (!uid) throw new HttpsError('unauthenticated', 'Please sign in to place an order.')
   const input = readShopOrderInput(request.data)
   const db = getFirestore()
+
+  // The opening countdown (Shop settings → Shop opening). Until launchAt the
+  // page shows a countdown, and this refuses a live order all the same — from
+  // a tab opened before, a stale basket or a direct call. Test orders (the
+  // test site) are exempt, so the team can try checkout before launch.
+  if (!mode.test) {
+    const settings = (await db.doc('shopSettings/main').get()).data() || {}
+    const launchAt = settings.launchAt?.toDate?.() || null
+    if (launchAt && Date.now() < launchAt.getTime()) {
+      const when = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London', weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', hour12: true
+      }).format(launchAt)
+      throw new HttpsError('failed-precondition', `The shop opens on ${when}. Your basket is saved until then.`)
+    }
+  }
+
   const counterRef = db.doc(mode.counter)
   const productIds = [...new Set(input.lines.map(line => line.productId))]
   const now = new Date()

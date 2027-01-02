@@ -117,6 +117,9 @@
                 I agree to the pre-order terms
               </label>
               <p v-if="!allAvailable" class="text-sm font-semibold text-red-600">Remove the items marked above to continue.</p>
+              <p v-if="checkoutLocked && launchAt" class="rounded-xl bg-[hsl(var(--golden-50))] p-3 text-sm font-semibold text-[hsl(var(--primary))]">
+                The shop opens {{ formatLaunch(launchAt) }}. Your basket is saved; you can place your order then.
+              </p>
               <p v-if="submitError" role="alert" class="text-sm font-semibold text-red-600">{{ submitError }}</p>
               <button type="submit" class="btn-primary w-full" :disabled="!canSubmit" :class="!canSubmit ? 'opacity-50' : ''">
                 {{ placing ? 'Placing your order…' : `Place pre-order · ${formatPence(basket.total.value)}` }}
@@ -132,7 +135,7 @@
 
 <script setup lang="ts">
 import { IconArrowLeft, IconBuildingBank, IconBuildingCommunity, IconInfoCircle, IconLock, IconShoppingBag } from '@tabler/icons-vue'
-import { basketKey, formatPence, shopTermsList, shopTermsVersion, windowLabel } from '~/data/shop'
+import { basketKey, formatLaunch, formatPence, shopTermsList, shopTermsVersion, windowLabel } from '~/data/shop'
 
 const { user, userName, isLoggedIn } = useAuth()
 const { products, loading: productsLoading, load } = useShopProducts()
@@ -147,6 +150,13 @@ const termsOpen = ref(false)
 const isTestSite = useIsTestSite()
 
 /**
+ * Before the shop opens, checkout is closed (the order function refuses too).
+ * The test site is exempt: test orders are how the team tries it first.
+ */
+const { launchAt, pending: launchPending } = useShopLaunch()
+const checkoutLocked = computed(() => launchPending.value && !isTestSite)
+
+/**
  * Kept across retries of the same checkout — a second tap after a slow or
  * dropped connection then returns the order the first one placed. Anything
  * that changes what would be ordered starts a new attempt.
@@ -159,7 +169,7 @@ watch(
 
 const terms = computed(() => shopTermsList(settings.value))
 const allAvailable = computed(() => basket.detailed.value.every(entry => entry.available))
-const canSubmit = computed(() => !placing.value && basket.lines.value.length > 0 && allAvailable.value && form.acceptTerms)
+const canSubmit = computed(() => !placing.value && !checkoutLocked.value && basket.lines.value.length > 0 && allAvailable.value && form.acceptTerms)
 
 /** Fill in what we already know: the account, then the last order's phone number. */
 async function prefill() {
