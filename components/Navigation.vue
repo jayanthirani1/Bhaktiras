@@ -45,6 +45,7 @@
             <component :is="item.icon" class="h-5 w-5 shrink-0" />
           </span>
           <span class="truncate text-[11px] leading-none">{{ item.label }}</span>
+          <span v-if="isSoon(item.href)" class="sr-only">, opening soon</span>
         </NuxtLink>
         <button
           type="button"
@@ -54,8 +55,10 @@
           :aria-expanded="drawerOpen"
           @click="drawerOpen = !drawerOpen"
         >
-          <span class="flex h-7 w-12 items-center justify-center rounded-full transition-colors" :class="drawerOpen || drawerHoldsRoute ? tabPillActiveClass : tabPillIdleClass">
+          <span class="relative flex h-7 w-12 items-center justify-center rounded-full transition-colors" :class="drawerOpen || drawerHoldsRoute ? tabPillActiveClass : tabPillIdleClass">
             <IconLayoutGrid class="h-5 w-5 shrink-0" />
+            <!-- The Shop lives in More: tag More while it counts down to opening. -->
+            <span v-if="moreSoon" class="absolute -right-2 -top-1.5 rounded-full bg-[#FDC500] px-1 py-0.5 text-[8px] font-bold uppercase leading-none text-[hsl(var(--primary))]" aria-hidden="true">Soon</span>
           </span>
           <span class="truncate text-[11px] leading-none">More</span>
         </button>
@@ -108,6 +111,7 @@
           >
             <component :is="item.icon" class="h-5 w-5 shrink-0 text-[hsl(var(--primary))]" />
             <span class="min-w-0 text-sm font-medium">{{ item.label }}</span>
+            <span v-if="isSoon(item.href)" class="ml-1.5 rounded-full bg-[#FDC500] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-[hsl(var(--primary))]">Soon</span>
           </NuxtLink>
           <NuxtLink
             :to="accountItem.href"
@@ -144,7 +148,7 @@
               : 'text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--primary))]'"
             @click="haarTrail.tap(item.href)"
           >
-            {{ item.label }}
+            {{ item.label }}<span v-if="isSoon(item.href)" class="ml-1.5 rounded-full bg-[#FDC500] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none text-[hsl(var(--primary))]">Soon</span>
           </NuxtLink>
           <ClientOnly>
             <ShopNavBasket class="ml-1" />
@@ -213,6 +217,20 @@ const mobilePrimaryItems = computed(() => {
   return preferred.slice(0, 4)
 })
 const mobileSecondaryItems = computed(() => mobileNavItems.value.filter(item => !mobilePrimaryItems.value.includes(item)))
+
+/**
+ * SOON on the Shop while it counts down to opening (Shop settings → Shop
+ * opening). Nothing is read until the Shop section is switched on.
+ */
+const shopVisible = useShopVisible()
+const { pending: shopSoon, load: loadShopLaunch } = useShopLaunch()
+if (import.meta.client) {
+  watch(shopVisible, (visible) => { if (visible) void loadShopLaunch() }, { immediate: true })
+}
+function isSoon(href: string) {
+  return shopSoon.value && href === '/shop'
+}
+const moreSoon = computed(() => shopSoon.value && mobileSecondaryItems.value.some(item => item.href === '/shop'))
 const accountItem = computed(() => (
   isLoggedIn.value
     ? { href: '/account', icon: IconUserCircle, label: 'Account' }

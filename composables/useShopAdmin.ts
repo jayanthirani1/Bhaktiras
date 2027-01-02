@@ -16,7 +16,7 @@ import {
 } from 'firebase/firestore'
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import type { ShopOrder, ShopOrderItem, ShopOrderStatus, ShopProduct, ShopSettings, ShopStaffRecord } from '~/types'
-import { mapShopOrder, mapShopProduct, SHOP_SETTINGS_DOC_ID, SHOP_SETTINGS_FIELDS, SHOP_STATUS_LABELS } from '~/data/shop'
+import { DEFAULT_SHOP_SETTINGS, mapShopOrder, mapShopProduct, SHOP_SETTINGS_DOC_ID, SHOP_SETTINGS_FIELDS, SHOP_STATUS_LABELS } from '~/data/shop'
 import { sortProducts } from '~/composables/useShop'
 
 function requireDb(): Firestore {
@@ -283,6 +283,12 @@ export function useShopAdminSettings() {
       for (const field of SHOP_SETTINGS_FIELDS) payload[field.key] = (settings[field.key] || '').trim().slice(0, field.maxLength)
       const guide = (settings.sizeGuideUrl || '').trim()
       payload.sizeGuideUrl = /^https:\/\//.test(guide) ? guide.slice(0, 1000) : ''
+      payload.launchAt = settings.launchAt ? Timestamp.fromDate(settings.launchAt) : null
+      // The default headline is stored blank, so rewording it in code still
+      // reaches the shop instead of being pinned by a saved copy.
+      const headline = (settings.launchHeadline || '').trim().slice(0, 120)
+      payload.launchHeadline = headline === DEFAULT_SHOP_SETTINGS.launchHeadline ? '' : headline
+      payload.launchPreview = settings.launchPreview
       await setDoc(doc(requireDb(), 'shopSettings', SHOP_SETTINGS_DOC_ID), payload, { merge: true })
     } catch (e) {
       error.value = messageOf(e)

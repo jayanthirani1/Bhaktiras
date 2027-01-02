@@ -103,7 +103,15 @@
           <NuxtLink to="/shop/basket" class="shrink-0 text-sm font-semibold text-emerald-900 underline">View basket</NuxtLink>
         </div>
         <button
-          v-if="state !== 'open'"
+          v-if="locked"
+          type="button"
+          class="btn-primary w-full opacity-60"
+          disabled
+        >
+          {{ locked }}
+        </button>
+        <button
+          v-else-if="state !== 'open'"
           type="button"
           class="btn-primary w-full opacity-50"
           disabled
@@ -129,7 +137,8 @@ import { IconRuler } from '@tabler/icons-vue'
 import type { ShopProduct, ShopSize, ShopSizeGroup } from '~/types'
 import { formatPence, priceLabel, sizeKey, unitPriceFor, windowLabel, windowState } from '~/data/shop'
 
-const props = defineProps<{ product: ShopProduct | null }>()
+/** `locked`: before the shop opens, the button reads this instead of adding. */
+const props = defineProps<{ product: ShopProduct | null; locked?: string }>()
 const emit = defineEmits<{ close: [] }>()
 
 const basket = useShopBasket()
@@ -209,7 +218,7 @@ function revealSizes() {
 
 function addToBasket() {
   const product = props.product
-  if (!product || state.value !== 'open' || needsSize.value) return
+  if (!product || props.locked || state.value !== 'open' || needsSize.value) return
   const size = product.sizes.length ? selectedSize.value : null
   basket.add(product.id, size?.label ?? null, size?.group ?? null, quantity.value)
   const sizeText = size ? ` ${size.label}${hasBothGroups.value ? ` (${size.group})` : ''}` : ''

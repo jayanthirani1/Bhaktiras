@@ -338,6 +338,20 @@ pre-orders** drafts, which open Push notifications pre-filled (admins only; noth
 until they press Send there). The Treasury list has **Mark paid** on each row, bulk Mark paid,
 and an *Unpaid 7+ days* filter.
 
+**Opening countdown.** Shop settings → *Shop opening* sets `shopSettings.launchAt` (with a
+headline and `launchPreview`). Until then the Shop is visible but closed: `/shop` shows a
+countdown with **Remind me** (turns on announcement notifications) and **Share**; the
+homepage banner counts down and the nav tags the Shop **SOON**. Before opening, products show
+as **Mystery** (their own photos blurred, no names or prices, a sheet saying when they are
+revealed), **Sneak peek** (shown, the add button reads "Opens …") or **Countdown only**. At
+zero everything flips without a reload, and "The Shop is open!" shows for 12 hours. The lock
+is real: checkout is closed, and `placeShopOrder` refuses a live order before `launchAt`,
+whatever the browser sends; test orders (the test site) are exempt. Admins and shop staff see
+the real shop with a *Preview* banner and a *View as customer* switch. `useShopLaunch()` holds
+the state and one shared one-second clock. A `?item=` link reveals nothing before opening.
+Nothing is sent automatically at opening: the panel has "Opens …" and "Now open" push drafts
+and a WhatsApp message to copy.
+
 **Safeguards** (from a security and stability review):
 
 - *One order per checkout.* The basket sends a `requestId` that it keeps across retries;

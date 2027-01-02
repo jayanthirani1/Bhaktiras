@@ -2,6 +2,60 @@
   <form class="max-w-3xl space-y-4" @submit.prevent="save">
     <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
 
+    <!-- The opening countdown: the Shop is visible, counting down, but closed. -->
+    <section class="admin-panel space-y-4">
+      <div>
+        <h2 class="font-display text-lg font-semibold text-[hsl(var(--primary))]">Shop opening</h2>
+        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+          Until the opening time, devotees see a countdown instead of the shop and cannot order. It opens by itself at that time.
+        </p>
+      </div>
+
+      <label class="flex items-center justify-between gap-3 text-sm font-semibold text-[hsl(var(--primary))]">
+        Countdown before opening
+        <input v-model="launchOn" type="checkbox" class="h-5 w-5 rounded">
+      </label>
+
+      <template v-if="launchOn">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label class="admin-label" for="s-launch-at">Opens at</label>
+            <input id="s-launch-at" v-model="launchInput" type="datetime-local" class="admin-input" required>
+            <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">In your own time zone (UK time for the mandir).</p>
+          </div>
+          <div>
+            <label class="admin-label" for="s-launch-headline">Countdown headline</label>
+            <input id="s-launch-headline" v-model="form.launchHeadline" maxlength="120" class="admin-input" :placeholder="DEFAULT_SHOP_SETTINGS.launchHeadline">
+          </div>
+        </div>
+
+        <fieldset class="space-y-2">
+          <legend class="admin-label">Before opening, products show as</legend>
+          <label v-for="option in SHOP_LAUNCH_PREVIEWS" :key="option.id" class="flex items-start gap-3 text-sm">
+            <input v-model="form.launchPreview" type="radio" name="launch-preview" :value="option.id" class="mt-0.5 h-4 w-4">
+            <span><strong class="text-[hsl(var(--primary))]">{{ option.label }}</strong> <span class="text-[hsl(var(--muted-foreground))]">· {{ option.hint }}</span></span>
+          </label>
+        </fieldset>
+      </template>
+
+      <p class="rounded-lg border border-[hsl(var(--golden-200))] bg-[hsl(var(--golden-50))] p-3 text-sm text-[hsl(var(--foreground))]" role="status">
+        <strong class="text-[hsl(var(--primary))]">Now:</strong> {{ launchStatus }}
+        <span v-if="launchDirty" class="font-semibold text-amber-800"> Save to apply.</span>
+      </p>
+
+      <div class="space-y-2">
+        <p class="admin-label">Build the hype</p>
+        <div class="flex flex-wrap gap-2">
+          <NuxtLink v-if="isAdminUser && announceLaunch" :to="announceLaunch" class="admin-btn-secondary">Draft "Opens {{ launchDraftWhen }}"</NuxtLink>
+          <NuxtLink v-if="isAdminUser" :to="announceNowOpen" class="admin-btn-secondary">Draft "Now open"</NuxtLink>
+          <button type="button" class="admin-btn-secondary" @click="copyWhatsApp">{{ whatsAppCopied ? 'Copied' : 'Copy WhatsApp message' }}</button>
+        </div>
+        <p class="text-xs text-[hsl(var(--muted-foreground))]">
+          Drafts open Push notifications ready to review; nothing is sent until you press Send there. "Remind me" on the countdown signs people up for the "Now open" notification, so send it at opening time.
+        </p>
+      </div>
+    </section>
+
     <section class="admin-panel space-y-4">
       <div>
         <h2 class="font-display text-lg font-semibold text-[hsl(var(--primary))]">Bank details</h2>
@@ -71,7 +125,7 @@
 
 <script setup lang="ts">
 import type { ShopSettings } from '~/types'
-import { DEFAULT_SHOP_SETTINGS, formatShopDate, SHOP_SETTINGS_FIELDS, shopTermsVersion, windowState } from '~/data/shop'
+import { countdownShort, DEFAULT_SHOP_SETTINGS, formatLaunch, formatLaunchShort, formatShopDate, SHOP_LAUNCH_PREVIEWS, SHOP_SETTINGS_FIELDS, shopTermsVersion, windowState } from '~/data/shop'
 
 definePageMeta({ layout: 'admin', middleware: 'admin' })
 
@@ -106,6 +160,79 @@ const { saving, error, save: saveSettings } = useShopAdminSettings()
 const form = reactive<ShopSettings>({ ...DEFAULT_SHOP_SETTINGS })
 const saved = ref(false)
 
+// --- Shop opening -------------------------------------------------------------
+const { now } = useShopLaunch()
+const { isSectionVisible } = useSiteContent()
+const launchOn = ref(false)
+const launchInput = ref('')
+
+/** datetime-local wants local time with no zone. */
+function toLocalInput(date: Date | null) {
+  if (!date) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** The opening time as the form has it now, saved or not. */
+const formLaunchAt = computed(() => {
+  if (!launchOn.value || !launchInput.value) return null
+  const date = new Date(launchInput.value)
+  return Number.isNaN(date.getTime()) ? null : date
+})
+
+function minuteOf(date: Date | null) {
+  return date ? Math.floor(date.getTime() / 60_000) : null
+}
+
+const launchDirty = computed(() =>
+  // Compared to the minute: that is all the time picker holds.
+  minuteOf(formLaunchAt.value) !== minuteOf(settings.value.launchAt)
+  || form.launchPreview !== settings.value.launchPreview
+  || form.launchHeadline.trim() !== settings.value.launchHeadline)
+
+const launchStatus = computed(() => {
+  const at = formLaunchAt.value
+  const shopOn = isSectionVisible('shop')
+  if (!at || at.getTime() <= now.value) {
+    return shopOn
+      ? 'The shop is open, with no countdown.'
+      : 'No countdown, and the Shop is switched off in Content → Sections.'
+  }
+  const left = countdownShort(at.getTime() - now.value)
+  if (!shopOn) {
+    return `Opening set for ${formatLaunch(at)}, but the Shop is switched off in Content → Sections, so nobody sees the countdown yet. Switch it on to start the hype.`
+  }
+  return `Devotees see the countdown, opening in ${left} (${formatLaunch(at)}). You and the shop team see the full shop with a Preview banner. Orders are refused until then.`
+})
+
+const launchDraftWhen = computed(() => formLaunchAt.value ? formatLaunchShort(formLaunchAt.value) : '')
+const announceLaunch = computed(() => formLaunchAt.value
+  ? draftLink(
+      `The Souvenir Shop opens ${launchDraftWhen.value}`,
+      `Patotsav souvenirs are revealed ${formatLaunch(formLaunchAt.value)}. Open the Bhaktiras app and tap Remind me so you are first in.`
+    )
+  : null)
+const announceNowOpen = computed(() => draftLink(
+  'The Souvenir Shop is open!',
+  'Every Patotsav souvenir is revealed. Pre-order now in the Bhaktiras app and collect at the mandir.'
+))
+
+const whatsAppCopied = ref(false)
+async function copyWhatsApp() {
+  const at = formLaunchAt.value
+  const link = `${window.location.origin}/shop`
+  const text = at
+    ? `${form.launchHeadline.trim() || DEFAULT_SHOP_SETTINGS.launchHeadline}. The Bhaktiras souvenir shop opens ${formatLaunch(at)}. Set a reminder: ${link}`
+    : `The Bhaktiras souvenir shop is open. Pre-order Patotsav souvenirs and collect them at the mandir: ${link}`
+  try {
+    await navigator.clipboard.writeText(text)
+    whatsAppCopied.value = true
+    setTimeout(() => { whatsAppCopied.value = false }, 2000)
+  } catch {
+    // Clipboard blocked: nothing to do.
+  }
+}
+
 const bankFields = SHOP_SETTINGS_FIELDS.filter(field => !field.copy)
 const copyFields = SHOP_SETTINGS_FIELDS.filter(field => field.copy)
 
@@ -113,7 +240,11 @@ async function save() {
   saved.value = false
   // Wording that matches the code default is stored blank, so a later change
   // to the default still reaches the shop instead of being pinned here.
-  const payload = { ...form }
+  if (launchOn.value && !formLaunchAt.value) {
+    error.value = 'Choose an opening time, or turn the countdown off.'
+    return
+  }
+  const payload = { ...form, launchAt: formLaunchAt.value }
   for (const field of copyFields) {
     if (payload[field.key].trim() === DEFAULT_SHOP_SETTINGS[field.key]) payload[field.key] = ''
   }
@@ -130,6 +261,8 @@ onMounted(async () => {
   void fetchProducts()
   await load(true)
   Object.assign(form, settings.value)
+  launchOn.value = !!settings.value.launchAt
+  launchInput.value = toLocalInput(settings.value.launchAt)
 })
 
 useHead({ title: 'Shop settings · Admin' })

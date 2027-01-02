@@ -686,7 +686,22 @@ export interface ShopSettings {
   terms: string
   /** One size chart image for the shop (https URL), or ''. */
   sizeGuideUrl: string
+  /**
+   * The Shop's opening time. Until then devotees see a countdown and cannot
+   * order (the order function refuses too); null opens it straight away.
+   */
+  launchAt: Date | null
+  /** The countdown's headline. Blank falls back to the code default. */
+  launchHeadline: string
+  /** How products look before opening. */
+  launchPreview: ShopLaunchPreview
 }
+
+/**
+ * mystery: blurred photos, names and prices hidden. peek: everything shown,
+ * no ordering. hidden: the countdown alone.
+ */
+export type ShopLaunchPreview = 'mystery' | 'peek' | 'hidden'
 
 export interface ShopStaffRecord {
   id: string
