@@ -18,6 +18,9 @@ dist
 # fires. CI generates it, and refuses to build if the config is missing.
 public/firebase-messaging-sw.js
 
+# This build's name, written by scripts/writeVersionFile.mjs.
+public/version.json
+
 # Scratch git worktrees used by background agents — never part of the app.
 .claude/worktrees/
 

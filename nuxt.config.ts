@@ -1,6 +1,8 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { writeFirebaseMessagingSw } from './scripts/writeFirebaseMessagingSw.mjs'
+import { writeVersionFile } from './scripts/writeVersionFile.mjs'
 
+const buildVersion = writeVersionFile()
 writeFirebaseMessagingSw()
 
 export default defineNuxtConfig({
@@ -19,6 +21,8 @@ export default defineNuxtConfig({
     public: {
       /** 'test' on the App Hosting test backend (apphosting.test.yaml). */
       appEnv: process.env.NUXT_PUBLIC_APP_ENV || 'production',
+      /** This build's name, matching /version.json. See plugins/keep-fresh.client.ts. */
+      buildVersion,
       firebaseApiKey: process.env.NUXT_PUBLIC_FIREBASE_API_KEY || '',
       firebaseAuthDomain: process.env.NUXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
       firebaseProjectId: process.env.NUXT_PUBLIC_FIREBASE_PROJECT_ID || '',
@@ -59,6 +63,7 @@ export default defineNuxtConfig({
         'Strict-Transport-Security': 'max-age=31536000'
       }
     },
+    '/version.json': { headers: { 'Cache-Control': 'no-store' } },
     '/_nuxt/**': { headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } }
   },
   css: ['~/assets/app.css'],
